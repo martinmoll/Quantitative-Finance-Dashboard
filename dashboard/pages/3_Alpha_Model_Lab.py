@@ -43,13 +43,13 @@ def _section(title):
 
 
 main_col, rail_col = st.columns([4, 1])
-render_rules_rail(rail_col)
 
 with main_col:
     df = st.session_state.get("df")
     market_monthly = st.session_state.get("market_monthly")
     if df is None:
         st.error("Dataset not loaded.")
+        render_rules_rail(rail_col)
         st.stop()
 
     theory_section("Walk-Forward Validation", "walk_forward")
@@ -323,3 +323,6 @@ with main_col:
             pinned.pop(to_remove)
             st.session_state.pinned_configs = pinned
             st.rerun()
+
+# Draw the rail last: a run on this page sets backtest_params above.
+render_rules_rail(rail_col)

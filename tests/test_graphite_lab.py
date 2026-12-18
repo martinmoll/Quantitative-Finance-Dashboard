@@ -2,6 +2,7 @@
 
 from pathlib import Path
 
+import numpy as np
 import pandas as pd
 import pytest
 from streamlit.testing.v1 import AppTest
@@ -61,3 +62,34 @@ def test_rules_rail_shows_the_run_settings():
     html = _html(at)
     assert "RULES IN FORCE" in html
     assert "HGB" in html
+
+
+def _feature_df():
+    rng = np.random.default_rng(0)
+    rows = [(p, ym, f"S{p % 3}") for ym in MONTHS for p in range(1, 31)]
+    df = pd.DataFrame(rows, columns=["permno", "ym", "sector"])
+    for col in ("ret_1_xs", "ret_2_12_xs", "bm_xs", "ivol_xs"):
+        df[col] = rng.normal(size=len(df))
+    df["y_xs"] = rng.normal(size=len(df))
+    df["y_raw"] = df["y_xs"] * 0.05
+    df["ret_1"] = df["y_raw"]
+    return df
+
+
+def test_rules_rail_shows_the_new_run_after_run_backtest(tmp_path, monkeypatch):
+    """The rail is drawn in the same run that sets backtest_params. It must show
+    the new run, not "NO RUN", without one more rerun."""
+    import cache_manager
+    # Keep the run out of the real cache folder.
+    monkeypatch.setattr(cache_manager, "PRED_DIR", tmp_path / "predictions")
+    monkeypatch.setattr(cache_manager, "PORT_DIR", tmp_path / "portfolios")
+    at = _page(_feature_df())
+    next(s for s in at.selectbox if s.label == "Model").set_value("Ridge")
+    next(b for b in at.button if b.label == "Run Backtest").click()
+    at.run()
+
+    assert not at.exception, at.exception
+    assert at.session_state["backtest_params"]["model_name"] == "Ridge"
+    rail = next(m.value for m in at.markdown if "RULES IN FORCE" in m.value)
+    assert "NO RUN" not in rail
+    assert "Ridge" in rail
