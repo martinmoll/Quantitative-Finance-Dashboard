@@ -9,18 +9,35 @@ from core.diagnostics import (
     alpha_decay, signal_staleness, compute_ic_stats,
 )
 from core.risk import factor_exposure
-from components.charts import traffic_light_dashboard, bar_chart, STYLE
+from components.charts import traffic_light_dashboard, bar_chart
 from components.theory import theory_section
 from components.metrics import metric_card, metric_card_row, banner
 from components.interpretations import (
     render_interpretation, interpret_ks_shift, interpret_alpha_decay,
 )
-from components.workflow import render_workflow_status, render_empty_state
-from components.theme import inject_theme, COLORS, FONT_MONO, FONT_SANS
+from components.workflow import render_empty_state
+from components.theme import inject_graphite_theme, palette, GRAPHITE, base_layout, FONT_MONO, FONT_SANS
 import plotly.graph_objects as go
 
 st.set_page_config(page_title="Monitoring", layout="wide")
-inject_theme()
+inject_graphite_theme()
+C = palette()
+# Even with theme=None, the Streamlit frontend writes the config.toml (navy)
+# colours into the figure when the layout leaves them unset. Set them here.
+_GR_FIG = dict(
+    paper_bgcolor=GRAPHITE["panel"], plot_bgcolor=GRAPHITE["panel"],
+    font=dict(family="IBM Plex Mono, monospace", size=11, color=GRAPHITE["text_secondary"]),
+)
+
+# --- Header ---
+st.markdown(
+    f'<div style="display:flex;align-items:baseline;gap:10px;margin:0 0 6px 0;">'
+    f'<span style="font-family:{FONT_MONO};font-size:12px;font-weight:600;color:{C["canvas"]};'
+    f'background:{GRAPHITE["accent"]};padding:1px 6px;border-radius:2px;">MON</span>'
+    f'<span style="font-family:{FONT_SANS};font-size:16px;font-weight:600;color:{C["text"]};">'
+    f'Monitoring & OOD Detection</span></div>',
+    unsafe_allow_html=True,
+)
 
 if render_empty_state("monitor"):
     st.stop()
@@ -40,7 +57,10 @@ for p in pinned:
 
 active_label = "Current Run"
 if len(config_options) > 1:
-    active_label = st.sidebar.selectbox("View config", config_options)
+    with st.container(key="gr-panel-controls"):
+        col_cfg, _ = st.columns([1, 3])
+        with col_cfg:
+            active_label = st.selectbox("View config", config_options)
 active = config_map[active_label]
 
 result = active["result"]
@@ -55,8 +75,6 @@ if predictions is None:
         "diagnostics are unavailable. Re-run and re-pin it to enable them."
     )
     st.stop()
-
-C = COLORS
 
 # --- Precompute alert data ---
 months = sorted(predictions.keys())
@@ -141,14 +159,6 @@ if ff5 is not None:
 n_red = sum(1 for a in alerts.values() if a["status"] == "red")
 n_amber = sum(1 for a in alerts.values() if a["status"] == "amber")
 
-# --- Header ---
-st.markdown(
-    f'<h1 style="font-family:{FONT_SANS};font-size:28px;font-weight:700;'
-    f'color:{C["text"]};margin:0;">Monitoring & OOD Detection</h1>',
-    unsafe_allow_html=True,
-)
-render_workflow_status("monitor")
-
 # --- Hero status banner ---
 if n_red >= 2:
     hero_accent = C["negative"]
@@ -174,16 +184,16 @@ if stale_active:
 summary_mono = " · ".join(summary_parts)
 
 st.markdown(
-    f'<div style="background:{hero_bg};border:1px solid {hero_border};border-radius:12px;'
-    f'padding:18px 22px;display:flex;align-items:center;gap:16px;margin-bottom:16px;">'
+    f'<div style="background:{hero_bg};border:1px solid {hero_border};border-radius:2px;'
+    f'padding:8px 12px;display:flex;align-items:center;gap:10px;margin-bottom:6px;">'
     f'<span style="display:inline-flex;align-items:center;justify-content:center;'
-    f'width:36px;height:36px;border-radius:8px;background:rgba({_hex_to_rgb(hero_accent)},0.14);'
-    f'color:{hero_accent};font-size:18px;font-weight:700;flex-shrink:0;">{hero_icon}</span>'
+    f'width:22px;height:22px;border-radius:2px;background:rgba({_hex_to_rgb(hero_accent)},0.14);'
+    f'color:{hero_accent};font-size:13px;font-weight:700;flex-shrink:0;">{hero_icon}</span>'
     f'<div>'
-    f'<span style="font-family:{FONT_SANS};font-size:18px;font-weight:700;color:{hero_accent};">'
+    f'<span style="font-family:{FONT_MONO};font-size:13px;font-weight:600;color:{hero_accent};">'
     f'{hero_label}</span>'
     f'<span style="font-family:{FONT_MONO};font-size:12px;color:{C["text_secondary"]};'
-    f'margin-left:14px;">{summary_mono}</span>'
+    f'font-variant-numeric:tabular-nums;margin-left:12px;">{summary_mono}</span>'
     f'</div>'
     f'</div>',
     unsafe_allow_html=True,
@@ -301,12 +311,11 @@ with tab_drift:
                     ],
                     zmin=0, zmax=0.3,
                 ))
-                fig.update_layout(
-                    template="alpha",
+                fig.update_layout(**base_layout(
                     title="KS D-Statistic Over Time (top 30 features)",
-                    height=400,
-                )
-                st.plotly_chart(fig, use_container_width=True)
+                    height=300, **_GR_FIG,
+                ))
+                st.plotly_chart(fig, use_container_width=True, theme=None)
     else:
         st.info(
             "Not enough overlapping feature data between the training window "
@@ -332,12 +341,11 @@ with tab_decay:
                           annotation_text=f"t½ = {half_life}m",
                           annotation_font=dict(family="IBM Plex Mono", color=C["warning"]))
         fig.add_hline(y=0, line_dash="dot", line_color=C["text_muted"])
-        fig.update_layout(
-            template="alpha",
+        fig.update_layout(**base_layout(
             title="IC at Forward Horizons", xaxis_title="Horizon (months)",
-            yaxis_title="IC", height=400,
-        )
-        st.plotly_chart(fig, use_container_width=True)
+            yaxis_title="IC", height=300, **_GR_FIG,
+        ))
+        st.plotly_chart(fig, use_container_width=True, theme=None)
 
         render_interpretation(interpret_alpha_decay(half_life, ic1))
 
@@ -354,9 +362,8 @@ with tab_stale:
     ))
     fig.add_hline(y=0.10, line_dash="dash", line_color=C["warning"],
                   annotation_text="Stale threshold (10%)")
-    fig.update_layout(
-        template="alpha",
+    fig.update_layout(**base_layout(
         title="Monthly Turnover (red = stale signal)",
-        yaxis_tickformat=".0%", height=350,
-    )
-    st.plotly_chart(fig, use_container_width=True)
+        yaxis_tickformat=".0%", height=260, **_GR_FIG,
+    ))
+    st.plotly_chart(fig, use_container_width=True, theme=None)
