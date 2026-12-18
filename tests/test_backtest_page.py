@@ -73,7 +73,7 @@ def test_sharpe_banner_renders_bold_not_literal_asterisks():
 
 def test_compare_table_is_html_with_formatted_values():
     """The dataframe grid draws on a canvas that page CSS cannot style, so the
-    Ledger page shows the Compare table as an HTML table. Formats must survive."""
+    page shows the Compare table as an HTML table. Formats must survive."""
     gross = pd.Series(np.random.default_rng(0).normal(0.01, 0.04, len(MONTHS)), index=MONTHS)
     pin = {"label": "Pin 15 bps", "result": _result(gross, 15.0), "params": {}}
     at = _page(_result(gross, 10.0), pinned=[pin])
@@ -85,13 +85,14 @@ def test_compare_table_is_html_with_formatted_values():
     assert compare.loc["Current Run", "Ann Return"].endswith("%")
 
 
-def test_empty_state_keeps_the_navy_theme():
-    """The shared empty state has inline navy-theme colors, which measure 1.6:1
-    on the Ledger canvas. Without a backtest the page must stay navy."""
+def test_empty_state_uses_the_graphite_theme():
+    """The page injects Graphite before the shared empty state, so the empty
+    state reads Graphite colours from palette(), not navy ones."""
     at = AppTest.from_file(PAGE, default_timeout=120).run()
 
     assert not at.exception, at.exception
     css = " ".join(m.value for m in at.markdown)
     assert "No Backtest Results Yet" in css
-    assert "background-color: #0B375D" in css
+    assert "background-color: #121417" in css
+    assert "#0B375D" not in css and "#AFC6DD" not in css
     assert "Instrument+Sans" not in css
