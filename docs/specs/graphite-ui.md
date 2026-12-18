@@ -30,7 +30,7 @@ These were tested in a small app in headless Chromium on Linux, on 2026-12-18.
 
 1. `st.button(..., shortcut="alt+4")` is accepted. Pressing Alt+4 clicks the button. `st.switch_page` then opens the page.
 2. `st.navigation(pages, position="hidden")` hides the page list. No sidebar is drawn.
-3. With `st.navigation`, the entry script runs on every page. Widgets that the entry script draws (status bar, command line, key row) show on every page. They also show when a page URL is opened directly.
+3. With `st.navigation`, the entry script runs on every page. Widgets that the entry script draws (status bar, command line, key row) show on every page. They also show when a page URL is opened directly. Exception (found in T2): `dashboard/pages/` exists, so Streamlit starts in its old pages-folder mode. If the first request after the server starts is a page URL, not `/`, that page runs alone, with the old sidebar and no shell. This stays so until a session opens `/`. This is the same as the behaviour before T2.
 4. URL paths stay the same. `pages/4_Backtest_Results.py` is served at `/Backtest_Results`, as now.
 5. A command line made with `st.text_input(on_change=...)` works. The callback reads the code, clears the input, and stores the target page. The main script then calls `st.switch_page`.
 
@@ -55,10 +55,13 @@ Correction: an earlier message said that `app.py` need not change. That was true
 In this order:
 
 1. `st.set_page_config(layout="wide", initial_sidebar_state="collapsed")`.
-2. `inject_graphite_theme()`.
-3. Load data. Move the current code (dataset list, `_load_all_data`, the reset of results on dataset change, the session-state setup) without changing its logic.
-4. Draw the shell: status bar (with the dataset selector), key row, command line.
-5. `pg = st.navigation(PAGES, position="hidden")`, then `pg.run()`.
+2. `pg = st.navigation(PAGES, position="hidden")`. It comes first, because the shell needs the current page title.
+3. `open_shell()`: the shell's own scoped CSS (not `inject_graphite_theme()`, so the shell looks Graphite on pages that are still navy), the pending region, and the status-bar columns.
+4. Load data. Keep the current logic. The dataset selector goes in a status-bar column. `build_returns_history` moves into the cached `_load_all_data`.
+5. `finish_shell()`: status-bar figures, key row, command line.
+6. `pg.run()`.
+
+`st.switch_page` clears all widget state. So app.py keeps the dataset choice in `_region_choice`, a non-widget key, and `open_shell()` gives it back to the selector after a page change.
 
 Move the current home-page body (header, "Start here" panel, "Last run" panel) to a new file `dashboard/home.py`. Register it as the default page. Do not put it in `pages/`.
 
@@ -161,7 +164,7 @@ Each ticket is one PR to `main`. Do them in this order.
 
 - **T0. Close the Ledger issues.** Close #13–#24 as "not planned". Comment: "Replaced by the Graphite overhaul. See docs/specs/graphite-ui.md." No code.
 - **T1. Theme (add only).** Add `GRAPHITE`, the CSS block, `inject_graphite_theme()` and the `"graphite"` template to `theme.py`. Do not change `base_layout()`, `config.toml`, the old themes or any page. Each page ticket asks for the `"graphite"` template and the shorter height on its own charts. Tests: the template has the spec values; every text colour has contrast 4.5:1 or more on `canvas`, `panel` and `raised`; the CSS uses only `GRAPHITE` colours; the `"alpha"` template is not changed.
-- **T2. Shell.** `components/shell.py` (page registry, status bar, key row, command line, rail function). Change `app.py` to the layout in 4.2. Move the home body to `home.py`. Tests: AppTest of `app.py` with no exception; an unknown command code gives the error line and no exception; a known code switches the page; the dataset selector is in the status bar; existing page AppTests still pass.
+- **T2. Shell.** `components/shell.py` (page registry, status bar, key row, command line). The rail moves to the page 3 ticket, its first user. Change `app.py` to the layout in 4.2. Move the home body to `home.py`. Tests: AppTest of `app.py` with no exception; an unknown command code gives the error line and no exception; a known code switches the page; the dataset selector is in the status bar; existing page AppTests still pass.
 - **T3–T12. One page each**, in this order: home, 0, 1, 2, 3, 4, 5, 6, 7, 8, 9. For each page: change it to Graphite tokens and the `"graphite"` template; move its sidebar controls (4.5); add the rail on pages 3, 4, 5. Meet Q8. Page 4 and page 9 move from `LEDGER` to `GRAPHITE`. On page 4, keep the HTML Compare table (a test needs it).
 - **T13. Cleanup.** Change the `base_layout()` default to template `"graphite"` and height 300. Change `config.toml` `[theme]` as in section 5. Delete `COLORS`, `LEDGER`, `inject_theme`, `inject_ledger_theme`, the `"alpha"` and `"ledger"` templates, `render_workflow_status` if no caller is left, and the old fonts link for Instrument Sans and DM Mono. `grep` must find no reference to them. Full suite passes.
 

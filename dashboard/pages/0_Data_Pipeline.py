@@ -161,7 +161,7 @@ if st.button("Refresh Data", type="primary", use_container_width=True):
                       "backtest_feature_importance"]:
                 st.session_state[k] = None
             st.session_state.pinned_configs = []
-            st.session_state["active_region"] = label_for_region(region)
+            st.session_state["_pending_region"] = label_for_region(region)
 
             st.cache_data.clear()
             st.info("Session data reloaded. Navigate to other pages to use updated data.")
