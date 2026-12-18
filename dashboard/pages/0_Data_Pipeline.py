@@ -10,31 +10,38 @@ project_root = Path(__file__).parent.parent.parent
 if str(project_root) not in sys.path:
     sys.path.insert(0, str(project_root))
 
-from components.workflow import render_workflow_status, render_next_steps
-from components.theme import inject_theme, COLORS, FONT_SANS
+from components.workflow import render_next_steps
+from components.theme import inject_graphite_theme, GRAPHITE, FONT_MONO
 from components.metrics import metric_card_row
 
-inject_theme()
+inject_graphite_theme()
 
-C = COLORS
-st.markdown(
-    f'<h1 style="font-family:{FONT_SANS};font-size:28px;font-weight:700;'
-    f'color:{C["text"]};margin:0;">Data Pipeline</h1>',
+G = GRAPHITE
+# Streamlit gives HTML markdown a -16px bottom margin. Without the old "---"
+# lines below them, the header and the tiles then overlap the next element.
+head = st.container(key="gr-pipeline-head")
+head.markdown(
+    '<style>.st-key-gr-pipeline-head [data-testid="stMarkdownContainer"] { margin-bottom: 0; }</style>'
+    f'<p style="margin:0;font-size:16px;font-weight:600;color:{G["text"]};">'
+    f'<span style="font-family:{FONT_MONO};color:{G["accent"]};margin-right:8px;">PIPE</span>'
+    f'Data Pipeline</p>',
     unsafe_allow_html=True,
 )
-render_workflow_status("data")
-st.markdown("Fetch the latest market data and update the dataset.")
+head.caption("Fetch the latest market data and update the dataset.")
 
 df = st.session_state.get("df")
 if df is not None:
-    metric_card_row([
-        {"label": "Stocks", "value": f"{df['permno'].nunique():,}", "accent": C["primary"], "variant": "bar"},
-        {"label": "Months", "value": f"{df['ym'].nunique()}", "accent": C["primary"], "variant": "bar"},
-        {"label": "Date Range", "value": f"{df['ym'].min()} to {df['ym'].max()}", "accent": C["primary"], "variant": "bar"},
-    ])
-    st.markdown("---")
+    with head:
+        metric_card_row([
+            {"label": "Stocks", "value": f"{df['permno'].nunique():,}", "accent": G["info"], "variant": "bar"},
+            {"label": "Months", "value": f"{df['ym'].nunique()}", "accent": G["info"], "variant": "bar"},
+            {"label": "Date Range", "value": f"{df['ym'].min()} to {df['ym'].max()}", "accent": G["info"], "variant": "bar"},
+        ])
 
-universe = st.selectbox(
+controls = st.container(key="gr-panel-pipeline-controls")
+col_universe, col_period, col_fred = controls.columns(3)
+
+universe = col_universe.selectbox(
     "Stock Universe",
     ["S&P 500", "Nasdaq-100", "S&P 500 + Nasdaq-100", "Oslo Børs"],
     help="Which constituents to fetch. Oslo Børs builds a separate Norway dataset "
@@ -42,7 +49,7 @@ universe = st.selectbox(
 )
 region = "NO" if universe == "Oslo Børs" else "US"
 
-period = st.selectbox(
+period = col_period.selectbox(
     "History Window",
     ["1y", "2y", "3y", "5y", "10y", "max"],
     index=2,
@@ -52,15 +59,13 @@ period = st.selectbox(
 
 fred_key = os.environ.get("FRED_API_KEY", "")
 if not fred_key:
-    fred_key = st.text_input(
+    fred_key = col_fred.text_input(
         "FRED API Key (optional — needed for macro features)",
         type="password",
         help="Get a free key at https://fred.stlouisfed.org/docs/api/api_key.html",
     )
     if fred_key:
         os.environ["FRED_API_KEY"] = fred_key
-
-st.markdown("---")
 
 universe_info = {
     "S&P 500": ("~500 stocks", "10-20 minutes"),
@@ -70,17 +75,17 @@ universe_info = {
 }
 count, est_time = universe_info[universe]
 
-st.markdown(
+run_panel = st.container(key="gr-panel-pipeline-run")
+run_panel.markdown(
     "**Data sources:** Yahoo Finance (prices, fundamentals), "
     "Ken French Library (FF5 factors), FRED (VIX, yield curve, EPU)"
 )
-st.markdown(
+run_panel.markdown(
     f"**Universe:** {universe} ({count})  \n"
     f"**Estimated time:** {est_time}"
 )
 
-if st.button("Refresh Data", type="primary", use_container_width=True):
-    st.markdown("---")
+if run_panel.button("Refresh Data", type="primary", use_container_width=True):
     status = st.status("Running pipeline...", expanded=True)
     progress_bar = st.progress(0)
     log_container = st.empty()
