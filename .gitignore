@@ -19,6 +19,9 @@ learning/
 # Claude Code local settings
 .claude/settings.local.json
 
+# Streamlit secrets (Strategy Rules page password)
+.streamlit/secrets.toml
+
 # Superpowers brainstorm sessions
 .superpowers/
 

@@ -1,5 +1,6 @@
 import numpy as np
 import pandas as pd
+import pytest
 from core.backtest import run_walk_forward, BacktestResult
 from core.models import get_model, get_default_params
 
@@ -46,19 +47,34 @@ def test_run_walk_forward_rolling(sample_panel):
     assert len(result.predictions) > 0
 
 
-def test_no_lookahead(sample_panel):
-    feature_cols = ["ret_1_xs", "bm_xs"]
+@pytest.mark.parametrize("window_type", ["expanding", "rolling"])
+def test_no_lookahead(sample_panel, monkeypatch, window_type):
+    """Each fit at retrain month m may only see months strictly before m."""
+    import core.backtest as bt
+
+    fitted_on = []
+    real_fit = bt._fit_model
+
+    def spy_fit(model, train, feature_cols):
+        fitted_on.append(set(train["ym"]))
+        return real_fit(model, train, feature_cols)
+
+    monkeypatch.setattr(bt, "_fit_model", spy_fit)
     model = get_model("Lasso", {"cv": 3, "max_iter": 1000})
     result = run_walk_forward(
         data=sample_panel,
         model=model,
-        feature_cols=feature_cols,
+        feature_cols=["ret_1_xs", "bm_xs"],
         oos_start="2015-01",
-        retrain_freq=12,
-        window_type="expanding",
+        retrain_freq=6,
+        window_type=window_type,
+        rolling_window=36,
     )
-    for month in result.train_dates:
-        assert month < "2015-01" or True  # train_dates are retrain boundaries
+
+    assert result.train_dates == ["2015-01", "2015-07"]
+    assert len(fitted_on) == len(result.train_dates)
+    for retrain_month, months in zip(result.train_dates, fitted_on):
+        assert max(months) < retrain_month
     for m in result.predictions:
         assert m >= "2015-01"
 
