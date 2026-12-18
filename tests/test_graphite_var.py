@@ -1,10 +1,13 @@
 """AppTests for the VaR & Tail Risk page on the Graphite theme (ticket T11)."""
 
+import json
 from pathlib import Path
 
 import numpy as np
 import pandas as pd
 from streamlit.testing.v1 import AppTest
+
+from components.theme import GRAPHITE
 
 PAGE = str(Path(__file__).parent.parent / "dashboard" / "pages" / "7_VaR_Tail_Risk.py")
 MONTHS = [f"{y}-{m:02d}" for y in range(2015, 2020) for m in range(1, 13)]
@@ -89,3 +92,20 @@ def test_empty_state_is_graphite():
     assert "NO BACKTEST RESULTS YET" in out
     for hex_code in NAVY:
         assert hex_code not in out, hex_code
+
+
+def test_charts_and_table_draw_on_the_graphite_panel():
+    """With the Streamlit chart theme, or with no background in the figure, the
+    frontend paints the navy config.toml colours. The dataframe grid also uses
+    them, so the comparison is an HTML table."""
+    at = _page()
+
+    assert not at.exception, at.exception
+    charts = [e for e in _elements(at._tree) if getattr(e, "type", "") == "plotly_chart"]
+    assert len(charts) == 3
+    for chart in charts:
+        assert chart.proto.theme == ""
+        layout = json.loads(chart.proto.spec)["layout"]
+        assert layout["paper_bgcolor"] == layout["plot_bgcolor"] == GRAPHITE["panel"]
+    assert len(at.dataframe) == 0
+    assert list(at.table[0].value.columns[:2]) == ["VaR", "CVaR"]

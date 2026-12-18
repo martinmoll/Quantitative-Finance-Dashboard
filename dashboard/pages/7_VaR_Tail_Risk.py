@@ -37,6 +37,12 @@ for p in pinned:
 
 C = palette()
 G = GRAPHITE
+# Streamlit writes the config.toml colours into chart backgrounds and font when
+# a figure leaves them unset, even with theme=None. So the page sets them.
+GR_CHART = dict(
+    paper_bgcolor=G["panel"], plot_bgcolor=G["panel"],
+    font=dict(family="IBM Plex Mono, monospace", size=11, color=G["text_secondary"]),
+)
 
 # The header is filled after the controls, because the subtitle shows their values.
 header = st.empty()
@@ -50,7 +56,7 @@ st.markdown(
 has_pins = len(config_options) > 1
 active_label = "Current Run"
 with st.container(key="gr-panel-var-controls"):
-    cols = st.columns([2, 1, 1, 2, 1.5] if has_pins else [1, 1, 2, 1.5], vertical_alignment="bottom")
+    cols = st.columns([2, 0.8, 1, 2, 1.5] if has_pins else [0.8, 1, 2, 1.5], vertical_alignment="bottom")
     if has_pins:
         active_label = cols[0].selectbox("View config", config_options)
     cols[-4].header("VaR Settings")
@@ -120,7 +126,7 @@ with tab_summary:
     display_df.loc["Cornish-Fisher", "Skew"] = f"{cf['skewness']:.2f}"
     display_df.loc["Cornish-Fisher", "Excess Kurt"] = f"{cf['excess_kurtosis']:.2f}"
     display_df = display_df.fillna("")
-    st.dataframe(display_df, use_container_width=True)
+    st.table(display_df)
 
     render_interpretation(interpret_var_comparison(
         var_summary.loc["Parametric", "VaR"],
@@ -156,12 +162,13 @@ with tab_dist:
                   annotation_position="bottom left",
                   annotation_font_color=C["negative"])
     fig.update_layout(**base_layout(
+        **GR_CHART,
         title=f"Monthly Return Distribution with VaR/CVaR ({confidence:.0%})",
         xaxis_title="Monthly Return",
         yaxis_title="Frequency",
         showlegend=False,
     ))
-    st.plotly_chart(fig, use_container_width=True)
+    st.plotly_chart(fig, use_container_width=True, theme=None)
 
 # =========================================================================
 # BACKTEST TAB
@@ -198,10 +205,11 @@ with tab_bt:
                 marker=dict(size=10, color=C["negative"], symbol="x"),
             ))
         fig.update_layout(**base_layout(
+            **GR_CHART, margin=dict(t=60, b=32, l=48, r=12),
             title=f"Rolling {rolling_window}-Month VaR vs Actual Losses",
             xaxis_title="Month", yaxis_title="Loss (positive = loss)",
         ))
-        st.plotly_chart(fig, use_container_width=True)
+        st.plotly_chart(fig, use_container_width=True, theme=None)
 
     st.markdown("---")
     st.subheader("VaR Model Validation (Kupiec Test)")
@@ -253,10 +261,11 @@ with tab_decomp:
                 ],
             ))
             fig.update_layout(**base_layout(
+                **GR_CHART,
                 title=f"Component VaR Contribution — Top {top_n} Holdings ({last_month})",
                 xaxis_title="Position", yaxis_title="% of Total VaR",
             ))
-            st.plotly_chart(fig, use_container_width=True)
+            st.plotly_chart(fig, use_container_width=True, theme=None)
         else:
             st.info("No holdings with weights available for component VaR.")
     else:
