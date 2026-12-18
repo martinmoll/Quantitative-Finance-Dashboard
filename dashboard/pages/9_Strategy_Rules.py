@@ -13,6 +13,14 @@ from components.theme import inject_graphite_theme, GRAPHITE as G
 
 st.set_page_config(page_title="Strategy Rules", layout="wide")
 inject_graphite_theme()
+# The Graphite CSS styles stBaseButton-primary but not the form submit button.
+# Give the Unlock button the same amber fill.
+st.markdown(
+    f'<style>[data-testid="stMain"] [data-testid="stBaseButton-primaryFormSubmit"] {{'
+    f'background:{G["accent"]};border-color:{G["accent"]};color:{G["canvas"]};}}'
+    f'[data-testid="stMain"] [data-testid="stBaseButton-primaryFormSubmit"] p {{color:inherit;}}</style>',
+    unsafe_allow_html=True,
+)
 
 SECRET_KEY = "strategy_rules_password"
 UNLOCKED = "strategy_rules_unlocked"
@@ -23,7 +31,7 @@ STAGES = ["Universe", "Features", "Model", "Universe filters", "Selection", "Wei
 st.markdown(
     f'<p class="mono" style="margin:0;font-size:12px;letter-spacing:.06em;text-transform:uppercase;'
     f'color:{G["text_secondary"]};"><span style="color:{G["accent"]};font-weight:600;">RULE</span> &middot; Reference</p>'
-    f'<h1 style="margin:2px 0 0;padding:0;font-size:20px;font-weight:600;'
+    f'<h1 style="margin:2px 0 8px;padding:0;font-size:20px;font-weight:600;'
     f'line-height:1.2;color:{G["text"]};">Strategy Rules</h1>',
     unsafe_allow_html=True,
 )
@@ -91,7 +99,7 @@ def _rows(pairs, label_width="140px"):
         for label, value in pairs
     )
     return (f'<div style="display:grid;grid-template-columns:minmax(90px,{label_width}) 1fr;gap:6px 16px;'
-            f'margin-top:8px;">{cells}</div>')
+            f'margin:8px 0 12px;">{cells}</div>')
 
 
 def _card_title(title, sub=None):
