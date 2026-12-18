@@ -12,20 +12,21 @@ from core.risk import (
     transaction_cost_drag, capacity_curve,
 )
 from components.charts import (
-    sector_allocation_chart, risk_pie_chart, bar_chart, STYLE,
+    sector_allocation_chart, risk_pie_chart, bar_chart,
 )
-from components.metrics import metric_card, metric_card_row, metric_row, banner, comparison_table
+from components.metrics import metric_card, metric_card_row, metric_row, banner, comparison_table, _hex_to_rgb
 from components.theory import theory_section
 from components.interpretations import (
     render_interpretation, interpret_factor_exposure, interpret_ff5_alpha,
     interpret_r_squared, interpret_turnover, interpret_sharpe,
 )
-from components.workflow import render_workflow_status, render_empty_state, render_next_steps
-from components.theme import inject_theme, COLORS, FONT_MONO, FONT_SANS
+from components.workflow import render_empty_state, render_next_steps
+from components.theme import inject_graphite_theme, palette, GRAPHITE, FONT_MONO, FONT_SANS
+from components.shell import render_rules_rail
 import plotly.graph_objects as go
 
 st.set_page_config(page_title="Portfolio Construction", layout="wide")
-inject_theme()
+inject_graphite_theme()
 
 if render_empty_state("portfolio"):
     st.stop()
@@ -36,14 +37,20 @@ params = st.session_state.get("backtest_params")
 ff5 = st.session_state.get("ff5_factors")
 market = st.session_state.get("market_monthly")
 
-C = COLORS
+C = palette()
+G = GRAPHITE
+
+main_col, rail_col = st.columns([5, 1])
+render_rules_rail(rail_col)
 
 # --- Header ---
-head_left, head_right = st.columns([2, 1])
+head_left, head_right = main_col.columns([2, 1])
 with head_left:
     st.markdown(
-        f'<h1 style="font-family:{FONT_SANS};font-size:28px;font-weight:700;'
-        f'color:{C["text"]};margin:0;">Portfolio Construction & Risk</h1>',
+        f'<p style="font-family:{FONT_SANS};font-size:16px;font-weight:600;'
+        f'color:{G["text"]};margin:0;">'
+        f'<span style="font-family:{FONT_MONO};color:{G["accent"]};margin-right:8px;">PORT</span>'
+        f'Portfolio Construction & Risk</p>',
         unsafe_allow_html=True,
     )
     model_name = params.get("model_name", "—")
@@ -52,8 +59,8 @@ with head_left:
     method = params.get("construction_method", "equal_weight")
     subtitle = f"{model_name} &middot; {strategy} &middot; K={K} &middot; {method}"
     st.markdown(
-        f'<p style="font-family:{FONT_SANS};font-size:13px;color:{C["text_secondary"]};'
-        f'margin:4px 0 0;">{subtitle}</p>',
+        f'<p style="font-family:{FONT_MONO};font-size:12px;color:{G["text_secondary"]};'
+        f'font-variant-numeric:tabular-nums;margin:2px 0 0;">{subtitle}</p>',
         unsafe_allow_html=True,
     )
 with head_right:
@@ -65,14 +72,19 @@ with head_right:
         label_visibility="collapsed",
     )
 
-render_workflow_status("portfolio")
-
-theory_section("Portfolio Construction Methods", "portfolio_construction")
-
 # --- Build method results for comparison ---
 methods = ["equal_weight", "score_weight", "inverse_vol", "erc", "mvo"]
-st.sidebar.header("Compare Methods")
-selected_methods = st.sidebar.multiselect("Methods to compare", methods, default=["equal_weight", "inverse_vol"])
+with main_col.container(key="gr-panel-controls"):
+    strip_label, strip_ctrl = st.columns([1, 4], vertical_alignment="center")
+    strip_label.markdown(
+        f'<p style="font-family:{FONT_MONO};font-size:11px;font-weight:600;'
+        f'color:{G["accent"]};margin:0;">COMPARE METHODS</p>',
+        unsafe_allow_html=True,
+    )
+    selected_methods = strip_ctrl.multiselect("Methods to compare", methods, default=["equal_weight", "inverse_vol"])
+
+with main_col:
+    theory_section("Portfolio Construction Methods", "portfolio_construction")
 
 method_results = {}
 for m in selected_methods:
@@ -91,7 +103,7 @@ for m in selected_methods:
     method_results[m] = port
 
 # --- Tabs ---
-tab_alloc, tab_holdings, tab_risk, tab_costs, tab_compare = st.tabs(
+tab_alloc, tab_holdings, tab_risk, tab_costs, tab_compare = main_col.tabs(
     ["Allocation", "Holdings", "Risk & factors", "Costs", "Compare methods"]
 )
 
@@ -275,8 +287,8 @@ with tab_risk:
                 fig.add_hline(y=0.10, line_dash="dash", line_color=C["warning"])
                 fig.add_hline(y=-0.10, line_dash="dash", line_color=C["warning"])
                 fig.update_layout(
-                    template="alpha", title="Rolling 24-Month Factor Exposures",
-                    height=400,
+                    template="graphite", title="Rolling 24-Month Factor Exposures",
+                    height=300,
                 )
                 st.plotly_chart(fig, use_container_width=True)
 
@@ -328,8 +340,8 @@ with tab_risk:
                     if abs(val) < 0.10:
                         return ""
                     if abs(val) < 0.20:
-                        return f"background-color: rgba(245,177,61,0.15)"
-                    return f"background-color: rgba(244,106,106,0.15)"
+                        return f"background-color: rgba({_hex_to_rgb(G['warning'])},0.15)"
+                    return f"background-color: rgba({_hex_to_rgb(G['negative'])},0.15)"
 
                 styled = exp_df.style.format("{:.3f}").map(_color_exposure)
                 st.dataframe(styled, use_container_width=True)
@@ -407,9 +419,9 @@ with tab_costs:
     fig.add_hline(y=gross_sr, line_dash="dash", line_color=C["positive"],
                   annotation_text="Gross Sharpe")
     fig.update_layout(
-        template="alpha", title="Strategy Capacity", xaxis_type="log",
+        template="graphite", title="Strategy Capacity", xaxis_type="log",
         xaxis_title="AUM ($, log scale)", yaxis_title="Net Sharpe",
-        height=380, margin=dict(t=40, b=40),
+        height=290, margin=dict(t=40, b=40),
     )
     st.plotly_chart(fig, use_container_width=True)
 
@@ -440,6 +452,7 @@ with tab_compare:
             comp.append(p)
         comparison_table(comp)
     else:
-        st.info("Select at least 2 methods in the sidebar to compare.")
+        st.info("Select at least 2 methods in the Compare Methods control strip at the top of the page to compare.")
 
-render_next_steps("portfolio")
+with main_col:
+    render_next_steps("portfolio")
