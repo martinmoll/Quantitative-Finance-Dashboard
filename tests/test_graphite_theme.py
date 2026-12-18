@@ -79,3 +79,63 @@ def test_primary_button_text_meets_wcag_aa():
 
 def test_alpha_template_unchanged():
     assert pio.templates["alpha"].layout.paper_bgcolor == COLORS["canvas"]
+
+
+def _graphite_css(monkeypatch):
+    written = []
+    monkeypatch.setattr(theme.st, "markdown", lambda body, **kw: written.append(body))
+    theme.inject_graphite_theme()
+    return "".join(written)
+
+
+def _rule(css, selector):
+    """Return the declarations of the rule whose selector list contains selector."""
+    for sel, body in re.findall(r"([^{}]+)\{([^{}]*)\}", css):
+        if selector in sel:
+            return body
+    return None
+
+
+def test_mono_class_wins_over_the_markdown_font_rule(monkeypatch):
+    # The Sans rule is [stMain] [stMarkdownContainer] :is(p, ...): (0,2,1).
+    # [stMain] [stMarkdownContainer] .mono is (0,3,0), so it wins.
+    body = _rule(_graphite_css(monkeypatch), '[data-testid="stMain"] [data-testid="stMarkdownContainer"] .mono')
+    assert body is not None and "IBM Plex Mono" in body
+
+
+def test_markdown_has_no_negative_bottom_margin(monkeypatch):
+    # Streamlit gives the container margin-bottom: -16px. With a 6px gap the
+    # block then overlaps the next element. The rule selector is exact.
+    css = _graphite_css(monkeypatch)
+    assert re.search(r'\n\[data-testid="stMain"\] \[data-testid="stMarkdownContainer"\] \{ margin-bottom: 0; \}', css)
+
+
+@pytest.mark.parametrize("tag, size", [("h2", "16px"), ("h3", "14px")])
+def test_headings_are_compact(monkeypatch, tag, size):
+    body = _rule(_graphite_css(monkeypatch), f'[data-testid="stHeading"] {tag}')
+    assert body is not None
+    assert f"font-size: {size}" in body and "font-weight: 600" in body
+
+
+def test_multiselect_tags_use_raised_fill_and_text_colour(monkeypatch):
+    g = theme.GRAPHITE
+    css = _graphite_css(monkeypatch)
+    fill = _rule(css, '[data-testid="stMain"] [data-baseweb="tag"]')
+    assert g["raised"] in fill and g["line"] in fill
+    text = _rule(css, '[data-testid="stMain"] [data-baseweb="tag"] *')
+    assert g["text"] in text
+    assert _contrast(g["text"], g["raised"]) >= 4.5
+
+
+@pytest.mark.parametrize("kind, fill", [("primary", "accent"), ("secondary", "panel")])
+def test_form_submit_buttons_are_styled_like_buttons(monkeypatch, kind, fill):
+    body = _rule(_graphite_css(monkeypatch), f'[data-testid="stBaseButton-{kind}FormSubmit"]')
+    assert body is not None and f'background: {theme.GRAPHITE[fill]}' in body
+
+
+def test_main_area_buttons_have_2px_radius(monkeypatch):
+    css = _graphite_css(monkeypatch)
+    for kind in ("primary", "secondary", "primaryFormSubmit", "secondaryFormSubmit"):
+        sels = [sel for sel, body in re.findall(r"([^{}]+)\{([^{}]*)\}", css)
+                if f'stBaseButton-{kind}"' in sel and "border-radius: 2px" in body]
+        assert sels, kind

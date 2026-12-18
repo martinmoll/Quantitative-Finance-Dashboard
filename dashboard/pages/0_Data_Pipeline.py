@@ -17,11 +17,8 @@ from components.metrics import metric_card_row
 inject_graphite_theme()
 
 G = GRAPHITE
-# Streamlit gives HTML markdown a -16px bottom margin. Without the old "---"
-# lines below them, the header and the tiles then overlap the next element.
 head = st.container(key="gr-pipeline-head")
 head.markdown(
-    '<style>.st-key-gr-pipeline-head [data-testid="stMarkdownContainer"] { margin-bottom: 0; }</style>'
     f'<p style="margin:0;font-size:16px;font-weight:600;color:{G["text"]};">'
     f'<span style="font-family:{FONT_MONO};color:{G["accent"]};margin-right:8px;">PIPE</span>'
     f'Data Pipeline</p>',

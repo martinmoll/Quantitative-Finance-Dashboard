@@ -1,5 +1,7 @@
 """Reusable Streamlit metric display components — modernized."""
 
+import re
+
 import streamlit as st
 import pandas as pd
 import numpy as np
@@ -15,6 +17,12 @@ _CARD_BASE = (
     "padding:13px 16px;min-height:90px;position:relative;"
 )
 
+# Graphite (spec Q7): 2px corners, a smaller figure and a lower card.
+_CARD_BASE_GRAPHITE = (
+    "background:{bg};border:1px solid {border};border-radius:2px;"
+    "padding:8px 10px;min-height:64px;position:relative;"
+)
+
 _CARD_BAR = "border-left:4px solid {accent};"
 
 
@@ -26,10 +34,10 @@ def _label_style(C: dict) -> str:
     )
 
 
-def _value_style(C: dict) -> str:
+def _value_style(C: dict, size: int = 24) -> str:
     return (
         f"font-family:{FONT_MONO};font-variant-numeric:tabular-nums;"
-        f"font-size:24px;font-weight:500;color:{C['text']};margin:0;line-height:1.2;"
+        f"font-size:{size}px;font-weight:500;color:{C['text']};margin:0;line-height:1.2;"
     )
 
 
@@ -54,11 +62,12 @@ def metric_card(
     variant: str = "bar",
 ):
     C = palette()
+    graphite = st.session_state.get("_page_theme") == "graphite"
     accent = accent or C["primary"]
     border = C["hairline"]
     bg = C["surface"]
 
-    style = _CARD_BASE.format(bg=bg, border=border)
+    style = (_CARD_BASE_GRAPHITE if graphite else _CARD_BASE).format(bg=bg, border=border)
     if variant == "bar":
         style += _CARD_BAR.format(accent=accent)
 
@@ -79,7 +88,7 @@ def metric_card(
         f'<div style="{style}">'
         f'{chip_html}'
         f'<p style="{_label_style(C)}">{label}</p>'
-        f'<p style="{_value_style(C)}">{value}</p>'
+        f'<p style="{_value_style(C, 18 if graphite else 24)}">{value}</p>'
         f'{delta_html}'
         f'</div>'
     )
@@ -140,6 +149,9 @@ def banner(kind: str, headline_html: str, detail: str | None = None):
     accent = C[accent_key]
     bg = f"rgba({_hex_to_rgb(accent)},0.08)"
     border = f"rgba({_hex_to_rgb(accent)},0.22)"
+    # The headline goes inside raw HTML, where Streamlit does not parse
+    # Markdown. Interpretation text marks bold with **, so convert it here.
+    headline_html = re.sub(r"\*\*(.+?)\*\*", r"<b>\1</b>", headline_html)
 
     icon_html = (
         f'<span style="display:inline-flex;align-items:center;justify-content:center;'

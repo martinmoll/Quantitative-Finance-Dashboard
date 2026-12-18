@@ -29,13 +29,9 @@ st.markdown(
     f'color:{G["text"]};">Factor Analysis (CAPM & FF5)</span></p>',
     unsafe_allow_html=True,
 )
-# Section headers: compact, as in a terminal (Q7). Streamlit gives a markdown
-# block a -16px bottom margin. Small text has no room for it, so it overlaps.
+# Section headers: compact, as in a terminal (Q7).
 st.markdown(
-    '<style>[data-testid="stMain"] [data-testid="stHeading"] h2 '
-    '{ font-size: 16px; font-weight: 600; padding: 10px 0 0; }'
-    '[data-testid="stMain"] [data-testid="stHeading"] [data-testid="stMarkdownContainer"], '
-    '.st-key-gr-panel-controls [data-testid="stMarkdownContainer"] { margin-bottom: 0; }</style>',
+    '<style>[data-testid="stMain"] [data-testid="stHeading"] h2 { padding: 10px 0 0; }</style>',
     unsafe_allow_html=True,
 )
 st.caption("CAPM and Fama-French regressions, rolling beta and the market-neutral hedge.")
@@ -134,10 +130,6 @@ if "Mkt-RF" in factors.columns and len(excess_returns) > window:
         title=f"Rolling {window}-Month Beta",
         yaxis_title="Beta",
         height=300, margin=dict(t=56, b=40),
-        # The Streamlit frontend writes the config.toml colours into unset
-        # backgrounds and font, and they win over the template. Set them here.
-        paper_bgcolor=G["panel"], plot_bgcolor=G["panel"],
-        font=dict(family="IBM Plex Mono, monospace", size=11, color=G["text_secondary"]),
     ))
     st.plotly_chart(fig, use_container_width=True, theme=None)
 

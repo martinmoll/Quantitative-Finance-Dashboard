@@ -174,7 +174,13 @@ def correlation_heatmap(corr_matrix: pd.DataFrame) -> go.Figure:
         texttemplate="%{text:.2f}",
         textfont=dict(size=8),
     ))
-    fig.update_layout(**_base_layout(title="Spearman Correlation Matrix", height=600))
+    if _base_layout()["template"] == "graphite":
+        # Spec Q7: shorter charts. Automargin keeps long feature names visible.
+        fig.update_layout(**_base_layout(title="Spearman Correlation Matrix", height=450))
+        fig.update_xaxes(automargin=True)
+        fig.update_yaxes(automargin=True)
+    else:
+        fig.update_layout(**_base_layout(title="Spearman Correlation Matrix", height=600))
     return fig
 
 

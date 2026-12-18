@@ -52,6 +52,17 @@ def base_layout(**overrides) -> dict:
         height=300 if graphite else 400,
         margin=dict(t=28, b=32, l=48, r=12) if graphite else dict(t=40, b=40, l=50, r=20),
     )
+    if graphite:
+        # The Streamlit frontend fills unset backgrounds and font with the
+        # config.toml colours, and they win over the template. Set them here.
+        layout.update(
+            paper_bgcolor=GRAPHITE["panel"], plot_bgcolor=GRAPHITE["panel"],
+            font=dict(family="IBM Plex Mono, monospace", size=11, color=GRAPHITE["text_secondary"]),
+        )
+        # The legend sits at y=1.02, in the top margin. With a title as well,
+        # 28px is too small and they overlap.
+        if "title" in overrides and overrides.get("showlegend") is not False:
+            layout["margin"] = dict(t=56, b=32, l=48, r=12)
     layout.update(overrides)
     return layout
 
@@ -275,13 +286,16 @@ _GRAPHITE_CSS = f"""
 [data-testid="stMain"] :is([data-testid="stNumberInputStepDown"], [data-testid="stNumberInputStepUp"]) {{
     background: {GRAPHITE["panel"]}; color: {GRAPHITE["text"]}; border-color: {GRAPHITE["line"]};
 }}
-[data-testid="stMain"] [data-testid="stBaseButton-primary"] {{
-    background: {GRAPHITE["accent"]}; border-color: {GRAPHITE["accent"]}; color: {GRAPHITE["canvas"]};
+[data-testid="stMain"] [data-testid="stBaseButton-primary"],
+[data-testid="stMain"] [data-testid="stBaseButton-primaryFormSubmit"] {{
+    background: {GRAPHITE["accent"]}; border-color: {GRAPHITE["accent"]}; color: {GRAPHITE["canvas"]}; border-radius: 2px;
 }}
-[data-testid="stMain"] [data-testid="stBaseButton-secondary"] {{
-    background: {GRAPHITE["panel"]}; border-color: {GRAPHITE["line"]}; color: {GRAPHITE["text"]};
+[data-testid="stMain"] [data-testid="stBaseButton-secondary"],
+[data-testid="stMain"] [data-testid="stBaseButton-secondaryFormSubmit"] {{
+    background: {GRAPHITE["panel"]}; border-color: {GRAPHITE["line"]}; color: {GRAPHITE["text"]}; border-radius: 2px;
 }}
-[data-testid="stMain"] :is([data-testid="stBaseButton-primary"], [data-testid="stBaseButton-secondary"]) p {{ color: inherit; }}
+[data-testid="stMain"] :is([data-testid="stBaseButton-primary"], [data-testid="stBaseButton-secondary"],
+    [data-testid="stBaseButton-primaryFormSubmit"], [data-testid="stBaseButton-secondaryFormSubmit"]) p {{ color: inherit; }}
 [data-testid="stMain"] [data-testid="stTable"] > div {{ background: {GRAPHITE["panel"]}; border-color: {GRAPHITE["line"]}; }}
 [data-testid="stMain"] [data-testid="stTableStyledTable"] {{ color: {GRAPHITE["text"]}; font-family: {FONT_MONO}; font-variant-numeric: tabular-nums; }}
 [data-testid="stMain"] [data-testid="stTableStyledTable"] :is(th, td) {{ border-color: {GRAPHITE["line"]}; }}
@@ -296,7 +310,15 @@ _GRAPHITE_CSS = f"""
     border-radius: 2px; padding: 10px 12px;
 }}
 [data-testid="stMain"] [data-testid="stVerticalBlock"] {{ gap: 6px; }}
-.mono {{ font-family: {FONT_MONO}; font-variant-numeric: tabular-nums; }}
+[data-testid="stMain"] [data-testid="stMarkdownContainer"] {{ margin-bottom: 0; }}
+[data-testid="stMain"] [data-testid="stHeading"] h2 {{ font-size: 16px; font-weight: 600; }}
+[data-testid="stMain"] [data-testid="stHeading"] h3 {{ font-size: 14px; font-weight: 600; }}
+[data-testid="stMain"] [data-baseweb="tag"] {{
+    background: {GRAPHITE["raised"]}; border: 1px solid {GRAPHITE["line"]}; border-radius: 2px;
+}}
+[data-testid="stMain"] [data-baseweb="tag"] *,
+[data-testid="stMain"] [data-baseweb="tag"] svg {{ color: {GRAPHITE["text"]}; }}
+.mono, [data-testid="stMain"] [data-testid="stMarkdownContainer"] .mono {{ font-family: {FONT_MONO}; font-variant-numeric: tabular-nums; }}
 </style>
 """
 

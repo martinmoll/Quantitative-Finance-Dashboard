@@ -40,17 +40,11 @@ market = st.session_state.get("market_monthly")
 C = palette()
 G = GRAPHITE
 
-# Streamlit gives markdown a -16px bottom margin, which pushes the last rail
-# row out of its panel. Tags take the theme primary colour with white text,
-# which is below 4.5:1, so draw them as text on a raised fill.
+# The tags in the controls show codes, so they use the mono font.
 st.markdown(
     f"""<style>
-.st-key-gr-panel-rail [data-testid="stMarkdownContainer"] {{ margin-bottom: 0; }}
-.st-key-gr-panel-controls [data-baseweb="tag"] {{
-    background: {G["raised"]}; border: 1px solid {G["line"]}; border-radius: 2px;
-}}
 .st-key-gr-panel-controls [data-baseweb="tag"],
-.st-key-gr-panel-controls [data-baseweb="tag"] span {{ color: {G["text"]}; font-family: {FONT_MONO}; }}
+.st-key-gr-panel-controls [data-baseweb="tag"] span {{ font-family: {FONT_MONO}; }}
 </style>""",
     unsafe_allow_html=True,
 )

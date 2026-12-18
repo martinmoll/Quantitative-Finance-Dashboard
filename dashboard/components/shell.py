@@ -26,8 +26,10 @@ PAGES = [
 
 G = GRAPHITE
 # Every rule is scoped to the shell container, so the shell looks Graphite on
-# pages that are still navy, and no rule leaks into a page.
-_S = ".st-key-gr-shell"
+# pages that are still navy, and no rule leaks into a page. The stMain prefix
+# gives each rule more specificity than the Graphite page CSS, which comes
+# later in the page. Without it, the page fonts and fills win in the shell.
+_S = '[data-testid="stMain"] .st-key-gr-shell'
 _SHELL_CSS = f"""
 <style>
 {_S} {{

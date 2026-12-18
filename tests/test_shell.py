@@ -205,3 +205,16 @@ def test_rules_rail_shows_run_settings_or_no_run():
     for shown in ("HGB", "rolling 60m", "equal_weight", "10.0", "—"):
         assert shown in text
     assert ">3<" in text and ">4<" in text  # three features, four per sector
+
+
+def test_shell_rules_outrank_the_graphite_page_rules():
+    # The Graphite page CSS uses [stMain] [stMarkdownContainer] :is(p, ...):
+    # specificity (0,2,1), and it comes later in the page. Each shell rule must
+    # have one more attribute selector, so that it wins (the mono status bar).
+    import re
+    from components.shell import _SHELL_CSS
+    selectors = [s.strip() for sel in re.findall(r"([^{}]+)\{[^{}]*\}", _SHELL_CSS.replace("<style>", ""))
+                 for s in re.split(r",(?![^()]*\))", sel) if s.strip()]  # not commas in :is()
+    assert selectors
+    for s in selectors:
+        assert s.startswith('[data-testid="stMain"] .st-key-gr-shell'), s

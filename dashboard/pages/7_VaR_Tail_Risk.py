@@ -37,12 +37,6 @@ for p in pinned:
 
 C = palette()
 G = GRAPHITE
-# Streamlit writes the config.toml colours into chart backgrounds and font when
-# a figure leaves them unset, even with theme=None. So the page sets them.
-GR_CHART = dict(
-    paper_bgcolor=G["panel"], plot_bgcolor=G["panel"],
-    font=dict(family="IBM Plex Mono, monospace", size=11, color=G["text_secondary"]),
-)
 
 # The header is filled after the controls, because the subtitle shows their values.
 header = st.empty()
@@ -162,7 +156,6 @@ with tab_dist:
                   annotation_position="bottom left",
                   annotation_font_color=C["negative"])
     fig.update_layout(**base_layout(
-        **GR_CHART,
         title=f"Monthly Return Distribution with VaR/CVaR ({confidence:.0%})",
         xaxis_title="Monthly Return",
         yaxis_title="Frequency",
@@ -205,7 +198,7 @@ with tab_bt:
                 marker=dict(size=10, color=C["negative"], symbol="x"),
             ))
         fig.update_layout(**base_layout(
-            **GR_CHART, margin=dict(t=60, b=32, l=48, r=12),
+            margin=dict(t=60, b=32, l=48, r=12),
             title=f"Rolling {rolling_window}-Month VaR vs Actual Losses",
             xaxis_title="Month", yaxis_title="Loss (positive = loss)",
         ))
@@ -261,7 +254,6 @@ with tab_decomp:
                 ],
             ))
             fig.update_layout(**base_layout(
-                **GR_CHART,
                 title=f"Component VaR Contribution — Top {top_n} Holdings ({last_month})",
                 xaxis_title="Position", yaxis_title="% of Total VaR",
             ))

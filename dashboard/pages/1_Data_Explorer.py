@@ -103,8 +103,6 @@ corr_data = df[df["ym"] == sample_month][top_features].dropna()
 if len(corr_data) > 10:
     corr_matrix = corr_data.corr(method="spearman")
     fig = correlation_heatmap(corr_matrix)
-    fig.update_xaxes(automargin=True)  # the feature names are clipped otherwise
-    fig.update_yaxes(automargin=True)
     _plot(fig)
 
 # --- Missing Data Summary ---

@@ -13,14 +13,6 @@ from components.theme import inject_graphite_theme, GRAPHITE as G
 
 st.set_page_config(page_title="Strategy Rules", layout="wide")
 inject_graphite_theme()
-# The Graphite CSS styles stBaseButton-primary but not the form submit button.
-# Give the Unlock button the same amber fill.
-st.markdown(
-    f'<style>[data-testid="stMain"] [data-testid="stBaseButton-primaryFormSubmit"] {{'
-    f'background:{G["accent"]};border-color:{G["accent"]};color:{G["canvas"]};}}'
-    f'[data-testid="stMain"] [data-testid="stBaseButton-primaryFormSubmit"] p {{color:inherit;}}</style>',
-    unsafe_allow_html=True,
-)
 
 SECRET_KEY = "strategy_rules_password"
 UNLOCKED = "strategy_rules_unlocked"

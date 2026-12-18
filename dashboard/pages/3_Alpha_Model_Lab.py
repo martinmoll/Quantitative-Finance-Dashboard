@@ -18,14 +18,6 @@ st.set_page_config(page_title="Alpha Model Lab", layout="wide")
 inject_graphite_theme()
 
 G = GRAPHITE
-# Multiselect tags take the config primary colour (navy cyan) until T13.
-# White text on it is 2.0:1. Draw the tags as raised Graphite chips.
-st.markdown(
-    f'<style>[data-testid="stMain"] [data-baseweb="tag"] {{ background: {G["raised"]}; '
-    f'border: 1px solid {G["line"]}; border-radius: 2px; }}'
-    f'[data-testid="stMain"] [data-baseweb="tag"] span {{ color: {G["text"]}; }}</style>',
-    unsafe_allow_html=True,
-)
 st.markdown(
     f'<p style="font-family:{FONT_MONO};font-size:13px;color:{G["text"]};margin:0;">'
     f'<span style="color:{G["accent"]};font-weight:600;">LAB</span>&nbsp; Alpha Model Lab</p>',

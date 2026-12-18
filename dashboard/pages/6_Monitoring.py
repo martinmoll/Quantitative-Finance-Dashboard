@@ -22,12 +22,6 @@ import plotly.graph_objects as go
 st.set_page_config(page_title="Monitoring", layout="wide")
 inject_graphite_theme()
 C = palette()
-# Even with theme=None, the Streamlit frontend writes the config.toml (navy)
-# colours into the figure when the layout leaves them unset. Set them here.
-_GR_FIG = dict(
-    paper_bgcolor=GRAPHITE["panel"], plot_bgcolor=GRAPHITE["panel"],
-    font=dict(family="IBM Plex Mono, monospace", size=11, color=GRAPHITE["text_secondary"]),
-)
 
 # --- Header ---
 st.markdown(
@@ -313,7 +307,7 @@ with tab_drift:
                 ))
                 fig.update_layout(**base_layout(
                     title="KS D-Statistic Over Time (top 30 features)",
-                    height=300, **_GR_FIG,
+                    height=300,
                 ))
                 st.plotly_chart(fig, use_container_width=True, theme=None)
     else:
@@ -343,7 +337,7 @@ with tab_decay:
         fig.add_hline(y=0, line_dash="dot", line_color=C["text_muted"])
         fig.update_layout(**base_layout(
             title="IC at Forward Horizons", xaxis_title="Horizon (months)",
-            yaxis_title="IC", height=300, **_GR_FIG,
+            yaxis_title="IC", height=300,
         ))
         st.plotly_chart(fig, use_container_width=True, theme=None)
 
@@ -364,6 +358,6 @@ with tab_stale:
                   annotation_text="Stale threshold (10%)")
     fig.update_layout(**base_layout(
         title="Monthly Turnover (red = stale signal)",
-        yaxis_tickformat=".0%", height=260, **_GR_FIG,
+        yaxis_tickformat=".0%", height=260,
     ))
     st.plotly_chart(fig, use_container_width=True, theme=None)
