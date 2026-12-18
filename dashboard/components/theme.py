@@ -46,10 +46,11 @@ pio.templates["alpha"] = go.layout.Template(layout=_TEMPLATE_LAYOUT)
 
 
 def base_layout(**overrides) -> dict:
+    graphite = st.session_state.get("_page_theme") == "graphite"
     layout = dict(
-        template="alpha",
-        height=400,
-        margin=dict(t=40, b=40, l=50, r=20),
+        template="graphite" if graphite else "alpha",
+        height=300 if graphite else 400,
+        margin=dict(t=28, b=32, l=48, r=12) if graphite else dict(t=40, b=40, l=50, r=20),
     )
     layout.update(overrides)
     return layout
@@ -86,6 +87,7 @@ _APP_BG_CSS = (
 
 
 def inject_theme():
+    st.session_state["_page_theme"] = "navy"
     st.markdown(_THEME_CSS, unsafe_allow_html=True)
     st.markdown(_APP_BG_CSS, unsafe_allow_html=True)
 
@@ -191,6 +193,7 @@ _LEDGER_CSS = f"""
 
 
 def inject_ledger_theme():
+    st.session_state["_page_theme"] = "ledger"
     st.markdown(_LEDGER_CSS, unsafe_allow_html=True)
 
 
@@ -299,4 +302,36 @@ _GRAPHITE_CSS = f"""
 
 
 def inject_graphite_theme():
+    st.session_state["_page_theme"] = "graphite"
     st.markdown(_GRAPHITE_CSS, unsafe_allow_html=True)
+
+
+# ---------------------------------------------------------------------------
+# Page theme for the shared components. Each inject function above sets the
+# flag "_page_theme" in the session. A page calls its inject function at the
+# top of every run, so the flag is correct for the rest of that run. The shared
+# components read their colours from palette() at call time. Thus the same
+# component draws navy on a navy page and Graphite on a Graphite page.
+# ---------------------------------------------------------------------------
+GRAPHITE_AS_COLORS = {
+    "canvas": GRAPHITE["canvas"],
+    "surface": GRAPHITE["panel"],
+    "raised": GRAPHITE["raised"],
+    "hairline": GRAPHITE["line"],
+    "grid": GRAPHITE["grid"],
+    "zeroline": GRAPHITE["line"],
+    "text": GRAPHITE["text"],
+    "text_secondary": GRAPHITE["text_secondary"],
+    "text_muted": GRAPHITE["text_muted"],
+    "primary": GRAPHITE["info"],
+    "positive": GRAPHITE["positive"],
+    "negative": GRAPHITE["negative"],
+    "warning": GRAPHITE["warning"],
+}
+
+
+def palette() -> dict:
+    """Return the colours (keys of COLORS) for the theme of the current page."""
+    if st.session_state.get("_page_theme") == "graphite":
+        return GRAPHITE_AS_COLORS
+    return COLORS

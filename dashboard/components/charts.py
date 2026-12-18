@@ -3,8 +3,11 @@
 import plotly.graph_objects as go
 import pandas as pd
 import numpy as np
-from components.theme import COLORS, PIN_COLORS, base_layout as _base_layout
+from components.theme import COLORS, PIN_COLORS, palette, base_layout as _base_layout
+from components.metrics import _hex_to_rgb
 
+# Navy only. Pages that import STYLE today keep it until their ticket. The
+# builders below read palette() at call time instead.
 STYLE = {
     "bg": COLORS["canvas"],
     "positive": COLORS["positive"],
@@ -22,6 +25,7 @@ def cumulative_wealth_chart(
     start_val: float = 10000,
     cash_flow: float = 0,
 ) -> go.Figure:
+    C = palette()
     fig = go.Figure()
 
     for i, (name, rets) in enumerate(returns_dict.items()):
@@ -32,8 +36,8 @@ def cumulative_wealth_chart(
             values.append(bal)
         wealth = pd.Series(values, index=rets.index)
 
-        color = STYLE["positive"] if i == 0 else (
-            COLORS["text_muted"] if name == "SPY" else PIN_COLORS[(i - 1) % len(PIN_COLORS)]
+        color = C["positive"] if i == 0 else (
+            C["text_muted"] if name == "SPY" else PIN_COLORS[(i - 1) % len(PIN_COLORS)]
         )
         dash = "dash" if name == "SPY" else None
         fig.add_trace(go.Scatter(
@@ -51,15 +55,16 @@ def cumulative_wealth_chart(
 
 
 def drawdown_chart(returns_dict: dict[str, pd.Series], start_val: float = 10000) -> go.Figure:
+    C = palette()
     fig = go.Figure()
 
     for i, (name, rets) in enumerate(returns_dict.items()):
         cum = (1 + rets).cumprod() * start_val
         dd = cum / cum.cummax() - 1
 
-        color = STYLE["negative"] if i == 0 else PIN_COLORS[(i - 1) % len(PIN_COLORS)]
+        color = C["negative"] if i == 0 else PIN_COLORS[(i - 1) % len(PIN_COLORS)]
         fill = "tozeroy" if i == 0 else None
-        fillcolor = "rgba(244,106,106,0.22)" if i == 0 else None
+        fillcolor = f"rgba({_hex_to_rgb(C['negative'])},0.22)" if i == 0 else None
 
         fig.add_trace(go.Scatter(
             x=dd.index, y=dd.values, name=name, fill=fill,
@@ -82,13 +87,14 @@ def monthly_heatmap(returns: pd.Series) -> go.Figure:
                     "Jul", "Aug", "Sep", "Oct", "Nov", "Dec"]
     pivot.columns = [month_labels[c - 1] for c in pivot.columns]
 
+    C = palette()
     fig = go.Figure(data=go.Heatmap(
         z=pivot.values * 100, x=pivot.columns, y=pivot.index,
         colorscale=[
             [0.0, "#C0392B"],           # deep red   — strong loss
-            [0.25, STYLE["negative"]],  # #F46A6A    — loss
-            [0.5, STYLE["warning"]],    # #F5B13D    — flat / near zero
-            [0.75, STYLE["positive"]],  # #34E0A1    — gain
+            [0.25, C["negative"]],      # loss
+            [0.5, C["warning"]],        # flat / near zero
+            [0.75, C["positive"]],      # gain
             [1.0, "#0E8F63"],           # deep green — strong gain
         ],
         zmid=0,
@@ -107,6 +113,7 @@ def rolling_metric_chart(
     name: str = "Metric",
     show_bands: bool = True,
 ) -> go.Figure:
+    C = palette()
     rolling_mean = series.rolling(window, min_periods=window // 2).mean()
     fig = go.Figure()
 
@@ -121,14 +128,14 @@ def rolling_metric_chart(
         fig.add_trace(go.Scatter(
             x=lower.index, y=lower.values, mode="lines", name="-1σ",
             line=dict(width=0), fill="tonexty",
-            fillcolor="rgba(79,195,232,0.15)", showlegend=False,
+            fillcolor=f"rgba({_hex_to_rgb(C['primary'])},0.15)", showlegend=False,
         ))
 
     fig.add_trace(go.Scatter(
         x=rolling_mean.index, y=rolling_mean.values, name=f"Rolling {window}m {name}",
-        line=dict(color=STYLE["accent"], width=2),
+        line=dict(color=C["primary"], width=2),
     ))
-    fig.add_hline(y=0, line_dash="dash", line_color=STYLE["muted"])
+    fig.add_hline(y=0, line_dash="dash", line_color=C["text_secondary"])
 
     fig.update_layout(**_base_layout(title=f"Rolling {window}-Month {name}", yaxis_title=name))
     return fig
@@ -139,7 +146,8 @@ def bar_chart(
     name: str = "Value",
     mean_line: bool = True,
 ) -> go.Figure:
-    colors = [STYLE["positive"] if v >= 0 else STYLE["negative"] for v in series.values]
+    C = palette()
+    colors = [C["positive"] if v >= 0 else C["negative"] for v in series.values]
     fig = go.Figure()
     fig.add_trace(go.Bar(
         x=series.index, y=series.values, name=name,
@@ -148,7 +156,7 @@ def bar_chart(
 
     if mean_line:
         fig.add_hline(
-            y=series.mean(), line_dash="dash", line_color=STYLE["warning"],
+            y=series.mean(), line_dash="dash", line_color=C["warning"],
             annotation_text=f"Mean={series.mean():.3f}",
         )
 
@@ -202,8 +210,9 @@ def sector_allocation_chart(
 
 def traffic_light_dashboard(alerts: dict[str, dict]) -> go.Figure:
     names = list(alerts.keys())
-    colors_map = {"green": STYLE["positive"], "amber": STYLE["warning"], "red": STYLE["negative"]}
-    colors = [colors_map.get(a["status"], STYLE["muted"]) for a in alerts.values()]
+    C = palette()
+    colors_map = {"green": C["positive"], "amber": C["warning"], "red": C["negative"]}
+    colors = [colors_map.get(a["status"], C["text_secondary"]) for a in alerts.values()]
     values = [a.get("value", "") for a in alerts.values()]
 
     fig = go.Figure(data=go.Bar(
@@ -235,7 +244,7 @@ def risk_pie_chart(risk_contributions: pd.Series, top_n: int = 10) -> go.Figure:
         textinfo="percent",
         textposition="inside",
         hovertemplate="%{label}<br>Risk contribution: %{percent}<extra></extra>",
-        marker=dict(line=dict(color=STYLE["bg"], width=2)),
+        marker=dict(line=dict(color=palette()["canvas"], width=2)),
     ))
     fig.update_layout(**_base_layout(title="Risk Contribution (%)", height=400))
     return fig

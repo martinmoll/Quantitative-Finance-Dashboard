@@ -3,7 +3,7 @@
 import streamlit as st
 import pandas as pd
 import numpy as np
-from components.theme import COLORS, FONT_MONO, FONT_SANS
+from components.theme import FONT_MONO, FONT_SANS, palette
 
 
 # ---------------------------------------------------------------------------
@@ -17,16 +17,21 @@ _CARD_BASE = (
 
 _CARD_BAR = "border-left:4px solid {accent};"
 
-_LABEL_STYLE = (
-    f"font-family:{FONT_SANS};font-size:10px;font-weight:500;"
-    f"text-transform:uppercase;letter-spacing:.05em;color:{COLORS['text_secondary']};"
-    "margin:0 0 6px;"
-)
 
-_VALUE_STYLE = (
-    f"font-family:{FONT_MONO};font-variant-numeric:tabular-nums;"
-    f"font-size:24px;font-weight:500;color:{COLORS['text']};margin:0;line-height:1.2;"
-)
+def _label_style(C: dict) -> str:
+    return (
+        f"font-family:{FONT_SANS};font-size:10px;font-weight:500;"
+        f"text-transform:uppercase;letter-spacing:.05em;color:{C['text_secondary']};"
+        "margin:0 0 6px;"
+    )
+
+
+def _value_style(C: dict) -> str:
+    return (
+        f"font-family:{FONT_MONO};font-variant-numeric:tabular-nums;"
+        f"font-size:24px;font-weight:500;color:{C['text']};margin:0;line-height:1.2;"
+    )
+
 
 _DELTA_STYLE = (
     f"font-family:{FONT_MONO};font-size:11px;margin:4px 0 0;"
@@ -42,14 +47,16 @@ def metric_card(
     label: str,
     value: str,
     *,
-    accent: str = COLORS["primary"],
+    accent: str | None = None,
     delta: str | None = None,
     delta_color: str | None = None,
     chip: str | None = None,
     variant: str = "bar",
 ):
-    border = COLORS["hairline"]
-    bg = COLORS["surface"]
+    C = palette()
+    accent = accent or C["primary"]
+    border = C["hairline"]
+    bg = C["surface"]
 
     style = _CARD_BASE.format(bg=bg, border=border)
     if variant == "bar":
@@ -65,14 +72,14 @@ def metric_card(
 
     delta_html = ""
     if delta:
-        d_color = delta_color or COLORS["text_secondary"]
+        d_color = delta_color or C["text_secondary"]
         delta_html = f'<p style="{_DELTA_STYLE}color:{d_color};">{delta}</p>'
 
     html = (
         f'<div style="{style}">'
         f'{chip_html}'
-        f'<p style="{_LABEL_STYLE}">{label}</p>'
-        f'<p style="{_VALUE_STYLE}">{value}</p>'
+        f'<p style="{_label_style(C)}">{label}</p>'
+        f'<p style="{_value_style(C)}">{value}</p>'
         f'{delta_html}'
         f'</div>'
     )
@@ -88,9 +95,10 @@ def metric_card_row(cards: list[dict]):
 
 # Legacy wrapper — keeps old call sites working during migration
 def metric_row(metrics: list[dict]):
+    C = palette()
     cards = []
     for m in metrics:
-        accent = COLORS["primary"]
+        accent = C["primary"]
         delta_str = None
         delta_color = None
         d = m.get("delta")
@@ -98,11 +106,11 @@ def metric_row(metrics: list[dict]):
             delta_str = str(d)
             dc = m.get("delta_color", "normal")
             if dc == "normal":
-                delta_color = COLORS["positive"]
+                delta_color = C["positive"]
             elif dc == "inverse":
-                delta_color = COLORS["negative"]
+                delta_color = C["negative"]
             else:
-                delta_color = COLORS["text_secondary"]
+                delta_color = C["text_secondary"]
         cards.append({
             "label": m["label"],
             "value": m["value"],
@@ -119,15 +127,17 @@ def metric_row(metrics: list[dict]):
 # ---------------------------------------------------------------------------
 
 _BANNER_ICONS = {
-    "success": ("&#10003;", COLORS["positive"]),
-    "info": ("i", COLORS["primary"]),
-    "warning": ("!", COLORS["warning"]),
-    "error": ("&#10005;", COLORS["negative"]),
+    "success": ("&#10003;", "positive"),
+    "info": ("i", "primary"),
+    "warning": ("!", "warning"),
+    "error": ("&#10005;", "negative"),
 }
 
 
 def banner(kind: str, headline_html: str, detail: str | None = None):
-    icon_char, accent = _BANNER_ICONS.get(kind, ("i", COLORS["primary"]))
+    C = palette()
+    icon_char, accent_key = _BANNER_ICONS.get(kind, ("i", "primary"))
+    accent = C[accent_key]
     bg = f"rgba({_hex_to_rgb(accent)},0.08)"
     border = f"rgba({_hex_to_rgb(accent)},0.22)"
 
@@ -142,7 +152,7 @@ def banner(kind: str, headline_html: str, detail: str | None = None):
         f'<div style="background:{bg};border:1px solid {border};border-radius:10px;'
         f'padding:10px 14px;display:flex;align-items:center;margin:8px 0;">'
         f'{icon_html}'
-        f'<span style="font-family:{FONT_SANS};font-size:13px;color:{COLORS["text"]};'
+        f'<span style="font-family:{FONT_SANS};font-size:13px;color:{C["text"]};'
         f'line-height:1.4;">{headline_html}</span>'
         f'</div>',
         unsafe_allow_html=True,
@@ -226,13 +236,15 @@ def regression_table(result: dict):
 
 
 def vif_table(vif_df: pd.DataFrame):
+    C = palette()
+
     def color_vif(val):
         if val < 5:
-            return f"background-color: rgba({_hex_to_rgb(COLORS['positive'])},0.15)"
+            return f"background-color: rgba({_hex_to_rgb(C['positive'])},0.15)"
         elif val < 10:
-            return f"background-color: rgba({_hex_to_rgb(COLORS['warning'])},0.15)"
+            return f"background-color: rgba({_hex_to_rgb(C['warning'])},0.15)"
         else:
-            return f"background-color: rgba({_hex_to_rgb(COLORS['negative'])},0.15)"
+            return f"background-color: rgba({_hex_to_rgb(C['negative'])},0.15)"
 
     styled = vif_df.style.map(color_vif, subset=["VIF"])
     st.dataframe(styled, use_container_width=True)

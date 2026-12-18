@@ -3,7 +3,8 @@
 from __future__ import annotations
 import streamlit as st
 from typing import Optional
-from components.theme import COLORS
+from components.theme import palette
+from components.metrics import _hex_to_rgb
 
 STAGES = [
     {
@@ -73,7 +74,7 @@ _REQUIRED_KEYS: dict[str, list[str]] = {
 
 def render_workflow_status(current_stage: str) -> None:
     """Render a refined horizontal workflow stepper."""
-    C = COLORS
+    C = palette()
     steps_html = []
     for stage in STAGES:
         is_complete = stage["complete_check"]()
@@ -86,7 +87,7 @@ def render_workflow_status(current_stage: str) -> None:
         elif is_current:
             circle = (
                 f"background:{C['primary']};color:#fff;"
-                f"box-shadow:0 0 0 4px rgba(79,195,232,0.18);"
+                f"box-shadow:0 0 0 4px rgba({_hex_to_rgb(C['primary'])},0.18);"
             )
             label_style = f"color:{C['primary']};font-weight:600;"
             symbol = stage["icon"]
@@ -219,7 +220,7 @@ def render_empty_state(current_stage: str) -> bool:
 
     Returns True if dependencies are missing (caller should ``st.stop()``).
     """
-    C = COLORS
+    C = palette()
     required = _REQUIRED_KEYS.get(current_stage, [])
     missing = [k for k in required if st.session_state.get(k) is None]
     if not missing:
