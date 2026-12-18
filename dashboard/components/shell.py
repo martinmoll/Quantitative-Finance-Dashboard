@@ -188,3 +188,41 @@ def finish_shell(shell, bar, df, current_title: str) -> None:
     goto = st.session_state.pop("_gr_goto", None)
     if goto:
         st.switch_page(goto)
+
+
+# Rows of the "Rules in force" rail: (label, function of backtest_params).
+# Run settings only. No text from the gated Strategy Rules page (answer O4).
+_RAIL_ROWS = [
+    ("MODEL", lambda p: p.get("model_name")),
+    ("FEATURES", lambda p: len(p["features"]) if p.get("features") is not None else None),
+    ("WINDOW", lambda p: f'{p.get("window_type")} {p["rolling_window"]}m'
+        if p.get("window_type") == "rolling" else p.get("window_type")),
+    ("RETRAIN", lambda p: p.get("retrain_freq")),
+    ("K / K SHORT", lambda p: f'{p.get("K")} / {p.get("K_short")}'),
+    ("WEIGHTS", lambda p: p.get("construction_method")),
+    ("VOL TILT", lambda p: p.get("vol_tilt")),
+    ("REGIME LOOKBACK", lambda p: p.get("regime_lookback")),
+    ("MAX IVOL", lambda p: p.get("max_ivol_xs")),
+    ("MAX / SECTOR", lambda p: p.get("max_per_sector")),
+    ("COST BPS", lambda p: p.get("cost_bps")),
+]
+
+
+def render_rules_rail(where) -> None:
+    """Draw the "Rules in force" rail (pages 3, 4, 5) in the given container."""
+    G = GRAPHITE
+    params = st.session_state.get("backtest_params")
+    head = (f'<p style="font-family:{FONT_MONO};font-size:11px;font-weight:600;'
+            f'color:{G["accent"]};margin:0 0 6px;">RULES IN FORCE</p>')
+    if not params:
+        body = f'<p style="font-family:{FONT_MONO};font-size:12px;color:{G["text_secondary"]};margin:0;">NO RUN</p>'
+    else:
+        body = "".join(
+            f'<div style="display:flex;justify-content:space-between;gap:8px;border-top:1px solid {G["line"]};'
+            f'padding:3px 0;font-family:{FONT_MONO};font-size:12px;font-variant-numeric:tabular-nums;">'
+            f'<span style="color:{G["text_secondary"]};">{label}</span>'
+            f'<span style="color:{G["text"]};">{"—" if (v := get(params)) is None else v}</span></div>'
+            for label, get in _RAIL_ROWS
+        )
+    with where.container(key="gr-panel-rail"):
+        st.markdown(head + body, unsafe_allow_html=True)

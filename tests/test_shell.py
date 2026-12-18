@@ -179,3 +179,29 @@ def test_returns_history_is_built_once_per_dataset(monkeypatch):
     at.run()
 
     assert len(calls) == 1
+
+
+def _rail_script():
+    import streamlit as st
+    from components.shell import render_rules_rail
+    render_rules_rail(st)
+
+
+def test_rules_rail_shows_run_settings_or_no_run():
+    at = AppTest.from_function(_rail_script).run()
+    assert not at.exception, at.exception
+    assert "NO RUN" in _text(at)
+
+    at.session_state["backtest_params"] = {
+        "model_name": "HGB", "features": ["a", "b", "c"], "window_type": "rolling",
+        "rolling_window": 60, "retrain_freq": 12, "K": 10, "K_short": 10,
+        "construction_method": "equal_weight", "vol_tilt": 0.05, "regime_lookback": 6,
+        "max_ivol_xs": None, "max_per_sector": 4, "cost_bps": 10.0,
+    }
+    at.run()
+    text = _text(at)
+    assert not at.exception, at.exception
+    assert "NO RUN" not in text
+    for shown in ("HGB", "rolling 60m", "equal_weight", "10.0", "—"):
+        assert shown in text
+    assert ">3<" in text and ">4<" in text  # three features, four per sector
