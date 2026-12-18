@@ -88,9 +88,9 @@ RULES = [
         "why": "The panel jumps from 89 names to 468 names in 2016-07. "
                "Before that month, the universe is only today's survivors with a long price history.",
         "effect": "It prevents look-ahead in the model fit. "
-                  "`test_no_lookahead` in tests/test_backtest.py checks that predictions start at the OOS month.",
-        "limits": "The universe is today's index members (survivors only). "
-                  "`test_no_lookahead` does not check the training cut itself: its train-date assert always passes.",
+                  "`test_no_lookahead` in tests/test_backtest.py checks that each fit sees only months before "
+                  "the retrain month, for expanding and rolling windows.",
+        "limits": "The universe is today's index members (survivors only).",
         "code": "core.backtest.run_walk_forward",
     },
     {
