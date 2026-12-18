@@ -1,28 +1,24 @@
 # dashboard/home.py
-"""Home page — header, workflow stepper, Start here and Last run panels."""
+"""Home page — header, Start here and Last run panels."""
 
 import streamlit as st
-from components.workflow import render_workflow_status
-from components.theme import inject_theme, COLORS, FONT_MONO, FONT_SANS
+from components.theme import inject_graphite_theme, GRAPHITE, FONT_MONO, FONT_SANS
 
-inject_theme()
+inject_graphite_theme()
 
 df = st.session_state.df
 
-C = COLORS
+G = GRAPHITE
 
-# --- Header row: eyebrow + title + dataset chips ---
-header_left, header_right = st.columns([2, 1])
+# --- Header row: code + title + dataset chips ---
+header_left, header_right = st.columns([2, 1], vertical_alignment="center")
 with header_left:
     st.markdown(
-        f'<p style="font-family:{FONT_MONO};font-size:12px;font-weight:500;'
-        f'color:{C["primary"]};text-transform:uppercase;letter-spacing:.05em;'
-        f'margin:0 0 4px;">RMBI3110 &middot; Walk-forward backtester</p>',
-        unsafe_allow_html=True,
-    )
-    st.markdown(
-        f'<h1 style="font-family:{FONT_SANS};font-size:30px;font-weight:700;'
-        f'color:{C["text"]};margin:0 0 8px;">Alpha Strategy Dashboard</h1>',
+        f'<p style="font-family:{FONT_MONO};font-size:16px;font-weight:600;'
+        f'color:{G["text"]};margin:0;"><span style="color:{G["accent"]};">HOME</span>'
+        f'&nbsp;&nbsp;Alpha Strategy Dashboard</p>'
+        f'<p style="font-family:{FONT_SANS};font-size:12px;color:{G["text_secondary"]};'
+        f'margin:2px 0 16px;">RMBI3110 &middot; Walk-forward backtester</p>',
         unsafe_allow_html=True,
     )
 
@@ -31,48 +27,40 @@ with header_right:
     n_months = f"{df['ym'].nunique()}"
     date_range = f"{df['ym'].min()} &rarr; {df['ym'].max()}"
     chip_style = (
-        f"background:{C['surface']};border:1px solid {C['hairline']};border-radius:8px;"
-        f"padding:8px 14px;text-align:center;"
+        f"background:{G['panel']};border:1px solid {G['line']};border-radius:2px;"
+        f"padding:3px 8px;white-space:nowrap;"
     )
     label_s = (
-        f"font-family:{FONT_SANS};font-size:10px;font-weight:500;"
-        f"text-transform:uppercase;letter-spacing:.05em;color:{C['text_secondary']};"
-        "margin:0;"
+        f"font-family:{FONT_SANS};font-size:11px;font-weight:500;"
+        f"text-transform:uppercase;letter-spacing:.05em;color:{G['text_secondary']};"
     )
     value_s = (
-        f"font-family:{FONT_MONO};font-size:18px;font-weight:500;"
-        f"color:{C['text']};margin:2px 0 0;"
+        f"font-family:{FONT_MONO};font-size:12px;font-weight:500;"
+        f"color:{G['text']};font-variant-numeric:tabular-nums;margin-left:6px;"
     )
     st.markdown(
-        f'<div style="display:flex;gap:10px;justify-content:flex-end;margin-top:8px;">'
-        f'<div style="{chip_style}"><p style="{label_s}">Stocks</p><p style="{value_s}">{n_stocks}</p></div>'
-        f'<div style="{chip_style}"><p style="{label_s}">Months</p><p style="{value_s}">{n_months}</p></div>'
-        f'<div style="{chip_style}"><p style="{label_s}">Range</p><p style="{value_s}">{date_range}</p></div>'
+        f'<div style="display:flex;gap:6px;justify-content:flex-end;flex-wrap:wrap;margin-bottom:16px;">'
+        f'<div style="{chip_style}"><span style="{label_s}">Stocks</span><span style="{value_s}">{n_stocks}</span></div>'
+        f'<div style="{chip_style}"><span style="{label_s}">Months</span><span style="{value_s}">{n_months}</span></div>'
+        f'<div style="{chip_style}"><span style="{label_s}">Range</span><span style="{value_s}">{date_range}</span></div>'
         f'</div>',
         unsafe_allow_html=True,
     )
 
-# --- Stepper ---
-render_workflow_status("data")
-
 # --- Two-column body ---
 col_left, col_right = st.columns([1.55, 1])
 
-with col_left:
+with col_left, st.container(key="gr-panel-start"):
     st.markdown(
-        f'<div style="background:linear-gradient(135deg,#145A8F,#0F4270);'
-        f'border:1px solid rgba(79,195,232,0.22);border-radius:14px;'
-        f'padding:28px 24px;margin:0 0 18px;">'
-        f'<p style="font-family:{FONT_SANS};font-size:11px;font-weight:600;'
-        f'text-transform:uppercase;letter-spacing:.06em;color:{C["primary"]};'
-        f'margin:0 0 10px;">Start here</p>'
-        f'<h2 style="font-family:{FONT_SANS};font-size:22px;font-weight:700;'
-        f'color:{C["text"]};margin:0 0 8px;">Explore your data, then build a model</h2>'
-        f'<p style="font-family:{FONT_SANS};font-size:13px;color:{C["text_secondary"]};'
+        f'<p style="font-family:{FONT_MONO};font-size:11px;font-weight:600;'
+        f'text-transform:uppercase;letter-spacing:.06em;color:{G["accent"]};'
+        f'margin:0 0 6px;">Start here</p>'
+        f'<p style="font-family:{FONT_SANS};font-size:15px;font-weight:600;'
+        f'color:{G["text"]};margin:0 0 4px;">Explore your data, then build a model</p>'
+        f'<p style="font-family:{FONT_SANS};font-size:13px;color:{G["text_secondary"]};'
         f'margin:0 0 20px;line-height:1.5;">'
-        f'{n_stocks} stocks across {n_months} months are loaded and clean. '
-        f'Jump into the Data Explorer or skip ahead to the Alpha Model Lab.</p>'
-        f'</div>',
+        f'<span class="mono">{n_stocks}</span> stocks across <span class="mono">{n_months}</span> months are loaded and clean. '
+        f'Jump into the Data Explorer or skip ahead to the Alpha Model Lab.</p>',
         unsafe_allow_html=True,
     )
     btn_l, btn_r, _ = st.columns([1, 1, 2])
@@ -83,7 +71,7 @@ with col_left:
         if st.button("Build a model"):
             st.switch_page("pages/3_Alpha_Model_Lab.py")
 
-with col_right:
+with col_right, st.container(key="gr-panel-run"):
     result = st.session_state.get("backtest_result")
     params = st.session_state.get("backtest_params")
     if result is not None:
@@ -98,40 +86,36 @@ with col_right:
         model_name = params.get("model_name", "—") if params else "—"
 
         chip_html = (
-            f'<span style="background:rgba(79,195,232,0.14);color:{C["primary"]};'
-            f'font-family:{FONT_SANS};font-size:10px;font-weight:600;padding:2px 8px;'
-            f'border-radius:6px;position:absolute;top:14px;right:14px;">{model_name}</span>'
+            f'<span style="background:{G["raised"]};border:1px solid {G["line"]};color:{G["accent"]};'
+            f'font-family:{FONT_MONO};font-size:11px;font-weight:600;padding:1px 6px;'
+            f'border-radius:2px;">{model_name}</span>'
         )
 
         st.markdown(
-            f'<div style="background:{C["surface"]};border:1px solid {C["hairline"]};'
-            f'border-radius:14px;padding:20px 22px;position:relative;">'
+            f'<div style="display:flex;justify-content:space-between;align-items:center;margin:0 0 6px;">'
+            f'<span style="font-family:{FONT_MONO};font-size:11px;font-weight:600;text-transform:uppercase;'
+            f'letter-spacing:.06em;color:{G["text_secondary"]};">Last run</span>'
             f'{chip_html}'
-            f'<p style="font-family:{FONT_SANS};font-size:13px;font-weight:600;'
-            f'color:{C["text_secondary"]};margin:0 0 6px;">Last run</p>'
-            f'<p style="font-family:{FONT_MONO};font-size:28px;font-weight:500;'
-            f'color:{C["text"]};margin:0;">${final_wealth:,.0f}</p>'
-            f'<p style="font-family:{FONT_MONO};font-size:12px;color:{C["positive"]};'
-            f'margin:4px 0 14px;">+{total_ret:.0%}</p>'
-            f'<div style="display:flex;gap:20px;">'
-            f'<span style="font-family:{FONT_SANS};font-size:12px;color:{C["text_secondary"]};">'
-            f'Sharpe <span class="mono" style="color:{C["text"]};font-weight:500;">{sr:.2f}</span></span>'
-            f'<span style="font-family:{FONT_SANS};font-size:12px;color:{C["text_secondary"]};">'
-            f'MDD <span class="mono" style="color:{C["negative"]};font-weight:500;">{mdd:.1%}</span></span>'
             f'</div>'
-            f'</div>',
+            f'<p style="font-family:{FONT_MONO};font-variant-numeric:tabular-nums;font-size:22px;font-weight:500;'
+            f'color:{G["text"]};margin:0;">${final_wealth:,.0f}</p>'
+            f'<p style="font-family:{FONT_MONO};font-variant-numeric:tabular-nums;font-size:12px;color:{G["positive"]};'
+            f'margin:2px 0 8px;">+{total_ret:.0%}</p>'
+            f'<div style="display:flex;gap:16px;">'
+            f'<span style="font-family:{FONT_SANS};font-size:12px;color:{G["text_secondary"]};">'
+            f'Sharpe <span class="mono" style="color:{G["text"]};font-weight:500;">{sr:.2f}</span></span>'
+            f'<span style="font-family:{FONT_SANS};font-size:12px;color:{G["text_secondary"]};">'
+            f'MDD <span class="mono" style="color:{G["negative"]};font-weight:500;">{mdd:.1%}</span></span>'
+            f'</div><div style="height:16px;"></div>',
             unsafe_allow_html=True,
         )
         if st.button("View full results →"):
             st.switch_page("pages/4_Backtest_Results.py")
     else:
         st.markdown(
-            f'<div style="background:{C["surface"]};border:1px solid {C["hairline"]};'
-            f'border-radius:14px;padding:28px 22px;text-align:center;">'
-            f'<p style="font-family:{FONT_SANS};font-size:13px;font-weight:600;'
-            f'color:{C["text_secondary"]};margin:0 0 8px;">Last run</p>'
-            f'<p style="font-family:{FONT_SANS};font-size:13px;color:{C["text_muted"]};'
-            f'margin:0;">No backtest run yet. Build a model to see results here.</p>'
-            f'</div>',
+            f'<p style="font-family:{FONT_MONO};font-size:11px;font-weight:600;text-transform:uppercase;'
+            f'letter-spacing:.06em;color:{G["text_secondary"]};margin:0 0 6px;">Last run</p>'
+            f'<p style="font-family:{FONT_SANS};font-size:13px;color:{G["text_muted"]};'
+            f'margin:0 0 16px;">No backtest run yet. Build a model to see results here.</p>',
             unsafe_allow_html=True,
         )
