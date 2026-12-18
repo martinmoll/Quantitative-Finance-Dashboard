@@ -3,25 +3,24 @@
 
 import streamlit as st
 from components.theory_content import THEORY_CONTENT
-from components.theme import inject_theme, COLORS, FONT_SANS
+from components.theme import inject_graphite_theme, GRAPHITE
 
 st.set_page_config(page_title="Theory & Methods", layout="wide")
-inject_theme()
+inject_graphite_theme()
 
-C = COLORS
+G = GRAPHITE
 st.markdown(
-    f'<h1 style="font-family:{FONT_SANS};font-size:28px;font-weight:700;'
-    f'color:{C["text"]};margin:0;">Theory & Methods</h1>',
+    f'<div style="display:flex;align-items:baseline;gap:10px;margin:0 0 4px 0;">'
+    f'<span class="mono" style="font-size:13px;font-weight:600;color:{G["accent"]};">THRY</span>'
+    f'<span style="font-size:18px;font-weight:600;color:{G["text"]};">Theory & Methods</span></div>',
     unsafe_allow_html=True,
 )
 
-st.markdown(
+st.caption(
     "This page provides a comprehensive overview of the quantitative alpha pipeline, "
     "covering the theories, methodologies, and monitoring approaches used in this dashboard. "
     "Each section corresponds to concepts from the RMBI3110 course at HKUST."
 )
-
-st.markdown("---")
 
 sections = [
     ("The Alpha Pipeline", "alpha_pipeline"),
@@ -42,14 +41,23 @@ sections = [
     ("Glossary", "glossary"),
 ]
 
-# --- Table of Contents ---
-st.sidebar.header("Contents")
-for title, key in sections:
-    st.sidebar.markdown(f"- [{title}](#{key})")
+# --- Table of Contents: a row of anchor links at the top of the page ---
+with st.container(key="gr-panel-contents"):
+    links = " ".join(
+        f'<a href="#{key}" style="color:{G["accent"]};text-decoration:none;margin-right:14px;'
+        f'white-space:nowrap;">{title}</a>'
+        for title, key in sections
+    )
+    st.markdown(
+        f'<div style="font-size:12px;line-height:1.9;padding-bottom:6px;">'
+        f'<span class="mono" style="color:{G["text_secondary"]};margin-right:14px;">CONTENTS</span>'
+        f"{links}</div>",
+        unsafe_allow_html=True,
+    )
 
 # --- Render all sections ---
 for title, key in sections:
-    st.header(title, anchor=key)
+    st.subheader(title, anchor=key)
     content = THEORY_CONTENT.get(key)
     if content:
         st.markdown(content, unsafe_allow_html=False)
