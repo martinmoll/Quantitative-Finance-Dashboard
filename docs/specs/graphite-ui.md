@@ -1,6 +1,6 @@
 # Spec: Graphite UI overhaul
 
-Status: draft, for review by the project owner.
+Status: approved by the project owner. O1–O5 answered on 2026-12-18.
 Date: 2026-12-18.
 
 ## 1. Goal
@@ -82,7 +82,7 @@ One list in a new module `components/shell.py`. Each entry has: key digit, code,
 
 The command line also accepts the digit alone (`4` opens `BT`). Codes are not case-sensitive. An unknown code shows one line of error text in the command line area. It does not raise an exception.
 
-The codes above are proposals. See open question O2.
+The owner accepted these codes (O2).
 
 ### 4.4 Shell parts
 
@@ -91,11 +91,11 @@ The codes above are proposals. See open question O2.
 - Middle: dataset selector (moved from the sidebar, same `key="active_region"`), stock count, month count, date range. These are the three chips that `app.py` draws now.
 - Right: last-run summary if a backtest exists: model name, Sharpe, max drawdown. Otherwise "NO RUN".
 
-**Key row** (below the status bar): ten buttons, `0 PIPE` … `9 RULE`, each with its Alt shortcut. The current page is drawn as active. Keep the stage marks from `render_workflow_status`: a page whose data is ready shows a small check mark. The key row replaces the round-dot stepper. See open question O3.
+**Key row** (below the status bar): ten buttons, `0 PIPE` … `9 RULE`, each with its Alt shortcut. The current page is drawn as active. Keep the stage marks from `render_workflow_status`: a page whose data is ready shows a small check mark. The key row replaces the round-dot stepper (O3).
 
 **Command line** (in the key row, right end): one text input, label hidden, placeholder `CODE <GO>`.
 
-**Rules in force rail** (pages 3, 4, 5 only): a narrow right column. It lists the settings of the current run from `st.session_state.backtest_params`: model, features tier, window type and length, retrain frequency, K and K short, construction method, vol tilt, regime lookback, max ivol, max per sector, cost in bps. If there is no run, it says "NO RUN". It shows run settings only. It does not show text from the password-gated Strategy Rules page. See open question O4.
+**Rules in force rail** (pages 3, 4, 5 only): a narrow right column. It lists the settings of the current run from `st.session_state.backtest_params`: model, features tier, window type and length, retrain frequency, K and K short, construction method, vol tilt, regime lookback, max ivol, max per sector, cost in bps. If there is no run, it says "NO RUN". It shows run settings only. It does not show text from the password-gated Strategy Rules page (O4).
 
 ### 4.5 Sidebar controls that must move
 
@@ -113,7 +113,7 @@ The sidebar is removed. These controls move into a control strip at the top of t
 
 ## 5. Design tokens
 
-The exact hex values on the Graphite canvas were not available when this spec was written. The values below are proposals. Each text colour was checked against the three background colours. All ratios are 4.5:1 or more. Before ticket T1 is merged, compare them with the canvas and change them if the owner wants.
+The owner chose these values for T1 (O1). They are not copied from the Graphite canvas. Each text colour was checked against the three background colours. All ratios are 4.5:1 or more.
 
 | Token | Value | Lowest contrast (on `raised`) |
 |-------|-------|-------------------------------|
@@ -183,10 +183,10 @@ Shared components that pages call (`charts.py`, `metrics.py`, `workflow.py`, `in
 - A light theme.
 - New charts or new metrics.
 
-## 10. Open questions for the owner
+## 10. Answers from the owner (2026-12-18)
 
-- **O1. Token values.** The values in section 5 are proposals. Do you want them, or the exact values from the Graphite canvas?
-- **O2. Page codes.** Are the codes in 4.3 good? Home has no Alt key, because 0–9 are used. You open Home with the code `HOME` or by clicking the app name.
-- **O3. Stepper.** The key row replaces the round-dot stepper and keeps its check marks. Is that acceptable, or do you want the stepper kept on some pages?
-- **O4. Rail content.** The rail shows the settings of the current run, not text from the gated Strategy Rules page. Showing the rule text would put gated text on pages that have no password. Is "run settings only" correct?
-- **O5. Firefox and macOS keys.** Alt+digit is not tested there. If you use one of them, the keys may not work. The command line and clicks still work.
+- **O1. Token values.** Use the values in section 5.
+- **O2. Page codes.** Use the codes in 4.3. Home has no Alt key. Open it with `HOME` or by clicking the app name.
+- **O3. Stepper.** Remove the round-dot stepper. The key row replaces it and keeps its check marks.
+- **O4. Rail content.** The rail shows run settings only. It shows no text from the gated Strategy Rules page.
+- **O5. Browser.** The owner uses Chrome or Edge on Windows. Keep Alt+0–9. Do the Q8 browser check in Chrome or Edge on Windows. Firefox and macOS are not supported for the keys. The command line and clicks still work there.
