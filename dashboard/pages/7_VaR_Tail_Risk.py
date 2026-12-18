@@ -10,18 +10,17 @@ from core.risk import (
     compute_all_var, parametric_var, historical_var, monte_carlo_var,
     cornish_fisher_var, component_var, rolling_var, var_backtest,
 )
-from components.charts import STYLE
 from components.metrics import metric_card, metric_card_row, banner
 from components.theory import theory_section
 from components.interpretations import (
     render_interpretation, interpret_var_comparison, interpret_kupiec,
     interpret_skewness_kurtosis,
 )
-from components.workflow import render_workflow_status, render_empty_state
-from components.theme import inject_theme, COLORS, FONT_MONO, FONT_SANS, base_layout
+from components.workflow import render_empty_state
+from components.theme import inject_graphite_theme, palette, GRAPHITE, FONT_MONO, FONT_SANS, base_layout
 
 st.set_page_config(page_title="VaR & Tail Risk", layout="wide")
-inject_theme()
+inject_graphite_theme()
 
 if render_empty_state("monitor"):
     st.stop()
@@ -36,9 +35,28 @@ for p in pinned:
     config_options.append(p["label"])
     config_map[p["label"]] = p
 
+C = palette()
+G = GRAPHITE
+
+# The header is filled after the controls, because the subtitle shows their values.
+header = st.empty()
+
+# --- Control strip (was the sidebar) ---
+st.markdown(
+    f'<style>[data-testid="stMain"] .st-key-gr-panel-var-controls [data-testid="stHeading"] h2 {{ font-family:{FONT_MONO}; font-size:11px; '
+    f'font-weight:600; color:{G["accent"]}; padding:0 0 10px; margin:0; }}</style>',
+    unsafe_allow_html=True,
+)
+has_pins = len(config_options) > 1
 active_label = "Current Run"
-if len(config_options) > 1:
-    active_label = st.sidebar.selectbox("View config", config_options)
+with st.container(key="gr-panel-var-controls"):
+    cols = st.columns([2, 1, 1, 2, 1.5] if has_pins else [1, 1, 2, 1.5], vertical_alignment="bottom")
+    if has_pins:
+        active_label = cols[0].selectbox("View config", config_options)
+    cols[-4].header("VaR Settings")
+    confidence = cols[-3].selectbox("Confidence Level", [0.95, 0.99], index=0)
+    rolling_window = cols[-2].slider("Rolling Window (months)", 12, 48, 24)
+    n_sims = cols[-1].number_input("Monte Carlo Simulations", value=10_000, step=5000)
 result = config_map[active_label]["result"]
 
 rets = result["monthly_returns"].dropna()
@@ -46,29 +64,16 @@ if len(rets) < 6:
     st.warning("Not enough return observations for VaR analysis.")
     st.stop()
 
-C = COLORS
-
 # --- Header ---
-st.markdown(
-    f'<h1 style="font-family:{FONT_SANS};font-size:28px;font-weight:700;'
-    f'color:{C["text"]};margin:0;">Value at Risk & Tail Risk</h1>',
-    unsafe_allow_html=True,
-)
-
-# --- Sidebar controls ---
-st.sidebar.header("VaR Settings")
-confidence = st.sidebar.selectbox("Confidence Level", [0.95, 0.99], index=0)
-rolling_window = st.sidebar.slider("Rolling Window (months)", 12, 48, 24)
-n_sims = st.sidebar.number_input("Monte Carlo Simulations", value=10_000, step=5000)
-
 subtitle = f"{confidence:.0%} confidence &middot; 1-month horizon &middot; {n_sims:,} sims"
-st.markdown(
-    f'<p style="font-family:{FONT_SANS};font-size:13px;color:{C["text_secondary"]};'
-    f'margin:4px 0 0;">{subtitle}</p>',
+header.markdown(
+    f'<p style="font-family:{FONT_SANS};font-size:16px;font-weight:600;color:{G["text"]};margin:0;">'
+    f'<span style="font-family:{FONT_MONO};color:{G["accent"]};margin-right:8px;">VAR</span>'
+    f'Value at Risk & Tail Risk</p>'
+    f'<p style="font-family:{FONT_MONO};font-size:12px;color:{G["text_secondary"]};'
+    f'font-variant-numeric:tabular-nums;margin:2px 0 0;">{subtitle}</p>',
     unsafe_allow_html=True,
 )
-
-render_workflow_status("monitor")
 
 theory_section("VaR, CVaR & Tail Risk", "var_and_tail_risk")
 
