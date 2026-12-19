@@ -117,7 +117,7 @@ def wald_test(
 
     try:
         result = model.wald_test(restriction)
-        stat = float(result.statistic[0][0])
+        stat = float(np.squeeze(result.statistic))
         pval = float(result.pvalue)
     except Exception:
         R = np.zeros((len(indices), len(model.params)))
@@ -126,7 +126,7 @@ def wald_test(
             R[i, col_idx] = 1
         q = np.zeros(len(indices))
         result = model.wald_test(R)
-        stat = float(result.statistic[0][0])
+        stat = float(np.squeeze(result.statistic))
         pval = float(result.pvalue)
 
     return {
