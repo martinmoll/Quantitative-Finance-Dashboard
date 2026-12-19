@@ -11,7 +11,7 @@ from core.diagnostics import (
     compute_r2_oos, bootstrap_sharpe_ci, bootstrap_alpha_ci, multiple_testing_hurdle,
     probabilistic_sharpe_ratio, deflated_sharpe_ratio,
     probability_of_backtest_overfitting, survivorship_premium,
-    return_by_vol_decile, effective_bets, trial_sharpes,
+    return_by_vol_decile, effective_bets, trial_sharpes, drawdown_series,
 )
 from core.risk import factor_alpha
 from components.charts import (
@@ -140,7 +140,7 @@ def _plot(fig, key):
         template="graphite", paper_bgcolor=G["panel"], plot_bgcolor=G["panel"],
         font=dict(family="IBM Plex Mono, monospace", size=11, color=G["text_secondary"]),
     )
-    st.plotly_chart(fig, use_container_width=True, theme=None, key=key)
+    st.plotly_chart(fig, width="stretch", theme=None, key=key)
 
 
 def _graphite_bars(fig, series, signed=True):
@@ -443,7 +443,8 @@ with main_col:
         kpi_cards = [
             {"label": "Sharpe", "value": f"{perf['SR']:.2f}",
              "color": G["positive"] if perf["SR"] >= 1.0 else G["info"] if perf["SR"] >= 0.5 else G["warning"],
-             "sub": f"95% CI [{sr_ci['lo']:.2f}, {sr_ci['hi']:.2f}]" if not np.isnan(sr_ci["lo"]) else None},
+             "sub": (f"95% CI [{sr_ci['lo']:.2f}, {sr_ci['hi']:.2f}] · " if not np.isnan(sr_ci["lo"]) else "")
+                    + "raw returns, no RF"},
             {"label": "Ann. Return", "value": f"{perf['Ann Return']:+.1%}",
              "color": G["positive"] if perf["Ann Return"] > 0 else G["negative"],
              "sub": f"SPY {bench['Ann Return']:+.1%}" if bench else None},
@@ -633,8 +634,7 @@ with main_col:
         dd_col, to_col = st.columns(2, gap="medium")
         with dd_col:
             with st.container(key="gr-panel-drawdown"):
-                dd = (1 + rets).cumprod()
-                dd = dd / dd.cummax() - 1
+                dd = drawdown_series(rets)
                 _card_head("Drawdown", f"Max {perf['MDD']:.1%} · trough {dd.idxmin()}" if len(dd) else None)
                 dd_dict = {k: v for k, v in returns_dict.items() if k != "Gross"}
                 fig = _graphite_lines(drawdown_chart(dd_dict, start_value), fill_first=True)

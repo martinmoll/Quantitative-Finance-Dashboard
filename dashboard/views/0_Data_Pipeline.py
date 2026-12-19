@@ -82,7 +82,7 @@ run_panel.markdown(
     f"**Estimated time:** {est_time}"
 )
 
-if run_panel.button("Refresh Data", type="primary", use_container_width=True):
+if run_panel.button("Refresh Data", type="primary", width="stretch"):
     status = st.status("Running pipeline...", expanded=True)
     progress_bar = st.progress(0)
     log_container = st.empty()

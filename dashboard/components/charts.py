@@ -5,6 +5,7 @@ import pandas as pd
 import numpy as np
 from components.theme import PIN_COLORS, palette, base_layout as _base_layout
 from components.metrics import _hex_to_rgb
+from core.diagnostics import drawdown_series
 
 
 def cumulative_wealth_chart(
@@ -46,8 +47,7 @@ def drawdown_chart(returns_dict: dict[str, pd.Series], start_val: float = 10000)
     fig = go.Figure()
 
     for i, (name, rets) in enumerate(returns_dict.items()):
-        cum = (1 + rets).cumprod() * start_val
-        dd = cum / cum.cummax() - 1
+        dd = drawdown_series(rets)
 
         color = C["negative"] if i == 0 else PIN_COLORS[(i - 1) % len(PIN_COLORS)]
         fill = "tozeroy" if i == 0 else None
@@ -193,7 +193,7 @@ def sector_allocation_chart(
         ))
     fig.update_layout(**_base_layout(
         title="Sector Allocation Over Time",
-        yaxis_title="Weight", yaxis_tickformat=".0%",
+        yaxis_title="Share of names", yaxis_tickformat=".0%",
     ))
     return fig
 

@@ -11,6 +11,7 @@ from core.risk import (
     cornish_fisher_var, component_var, rolling_var, var_backtest,
 )
 from core.portfolio import holdings_cov
+from core.diagnostics import sortino_ratio
 from components.metrics import metric_card, metric_card_row, banner
 from components.theory import theory_section
 from components.interpretations import (
@@ -82,6 +83,15 @@ theory_section("VaR, CVaR & Tail Risk", "var_and_tail_risk")
 var_summary = compute_all_var(rets, confidence, n_sims)
 cf = cornish_fisher_var(rets, confidence)
 
+
+def _pct(x):
+    return f"{x:.2%}" if pd.notna(x) else "—"
+
+
+# monte_carlo_var gives NaN below 24 months, and a NaN CVaR when the t fit has df <= 2.
+mc_var, mc_cvar = var_summary.loc["Monte Carlo", "VaR"], var_summary.loc["Monte Carlo", "CVaR"]
+mc_why = "&lt; 24 months" if len(rets) < 24 else "t fit too heavy-tailed (df ≤ 2)"
+
 # --- Tabs ---
 tab_summary, tab_dist, tab_bt, tab_decomp, tab_tail = st.tabs(
     ["Summary", "Distribution", "Backtest", "Decomposition", "Tail stats"]
@@ -99,7 +109,8 @@ with tab_summary:
          "accent": C["negative"], "variant": "bar"},
         {"label": "Cornish-Fisher VaR", "value": f"{var_summary.loc['Cornish-Fisher', 'VaR']:.2%}",
          "accent": C["negative"], "variant": "bar"},
-        {"label": "Monte Carlo VaR", "value": f"{var_summary.loc['Monte Carlo', 'VaR']:.2%}",
+        {"label": "Monte Carlo VaR", "value": _pct(mc_var),
+         "delta": mc_why if pd.isna(mc_var) else None,
          "accent": C["negative"], "variant": "bar"},
     ])
     metric_card_row([
@@ -107,7 +118,8 @@ with tab_summary:
          "accent": C["negative"], "variant": "bar"},
         {"label": "Parametric CVaR", "value": f"{var_summary.loc['Parametric', 'CVaR']:.2%}",
          "accent": C["negative"], "variant": "bar"},
-        {"label": "Monte Carlo CVaR", "value": f"{var_summary.loc['Monte Carlo', 'CVaR']:.2%}",
+        {"label": "Monte Carlo CVaR", "value": _pct(mc_cvar),
+         "delta": mc_why if pd.isna(mc_cvar) else None,
          "accent": C["negative"], "variant": "bar"},
         {"label": "Skewness", "value": f"{cf['skewness']:.2f}",
          "accent": C["warning"] if abs(cf["skewness"]) > 0.5 else C["primary"], "variant": "bar"},
@@ -116,8 +128,8 @@ with tab_summary:
     st.markdown("---")
     st.subheader("Method Comparison")
     display_df = var_summary[["VaR", "CVaR"]].copy()
-    display_df["VaR"] = display_df["VaR"].apply(lambda x: f"{x:.2%}" if pd.notna(x) else "-")
-    display_df["CVaR"] = display_df["CVaR"].apply(lambda x: f"{x:.2%}" if pd.notna(x) else "-")
+    display_df["VaR"] = display_df["VaR"].apply(_pct)
+    display_df["CVaR"] = display_df["CVaR"].apply(_pct)
     display_df.loc["Cornish-Fisher", "Skew"] = f"{cf['skewness']:.2f}"
     display_df.loc["Cornish-Fisher", "Excess Kurt"] = f"{cf['excess_kurtosis']:.2f}"
     display_df = display_df.fillna("")
@@ -162,7 +174,7 @@ with tab_dist:
         yaxis_title="Frequency",
         showlegend=False,
     ))
-    st.plotly_chart(fig, use_container_width=True, theme=None)
+    st.plotly_chart(fig, width="stretch", theme=None)
 
 # =========================================================================
 # BACKTEST TAB
@@ -203,7 +215,7 @@ with tab_bt:
             title=f"Rolling {rolling_window}-Month VaR vs Actual Losses",
             xaxis_title="Month", yaxis_title="Loss (positive = loss)",
         ))
-        st.plotly_chart(fig, use_container_width=True, theme=None)
+        st.plotly_chart(fig, width="stretch", theme=None)
 
     st.markdown("---")
     st.subheader("VaR Model Validation (Kupiec Test)")
@@ -258,8 +270,9 @@ with tab_decomp:
             fig.update_layout(**base_layout(
                 title=f"Component VaR Contribution — Top {top_n} Holdings ({last_month})",
                 xaxis_title="Position", yaxis_title="% of Total VaR",
+                xaxis_type="category",
             ))
-            st.plotly_chart(fig, use_container_width=True, theme=None)
+            st.plotly_chart(fig, width="stretch", theme=None)
         else:
             st.info("No holdings with weights available for component VaR.")
     else:
@@ -275,9 +288,7 @@ with tab_tail:
     skew = float(sp_stats.skew(rets.dropna()))
     kurt = float(sp_stats.kurtosis(rets.dropna()))
     jb_stat, jb_p = sp_stats.jarque_bera(rets.dropna())
-    sortino_denom = rets[rets < 0].std() * np.sqrt(12)
-    ann_ret = rets.mean() * 12
-    sortino = ann_ret / sortino_denom if sortino_denom > 0 else np.nan
+    sortino = sortino_ratio(rets)
 
     skew_accent = C["warning"] if abs(skew) > 0.5 else C["primary"]
     kurt_accent = C["warning"] if kurt > 1 else C["primary"]

@@ -226,3 +226,48 @@ def test_auto_tune_scores_each_grid_point_with_the_users_other_params(sample_pan
     bt._tune_hyperparams(models.HGBModel(**params), sample_panel, ["ret_1_xs", "bm_xs"])
     assert seen
     assert all(p["max_iter"] == 50 for p in seen)
+
+
+# --- auto-tune skips NaN folds -----------------------------------------------
+# A fold where the model predicts a constant has a NaN Spearman IC. The mean
+# over folds must skip it, or the combo can never win.
+
+def test_auto_tune_mean_ic_skips_constant_fold(monkeypatch):
+    import core.models
+    from core.backtest import _tune_hyperparams
+
+    rng = np.random.default_rng(0)
+    months = [f"{2010 + i // 12}-{i % 12 + 1:02d}" for i in range(48)]
+    train = pd.DataFrame([
+        {"ym": m, "permno": p, "f": rng.normal(), "y_xs": 0.0, "y_raw": 0.0}
+        for m in months for p in range(30)
+    ])
+    train["y_raw"] = train["f"] + rng.normal(0, 0.1, len(train))
+    train["y_xs"] = train["y_raw"]
+
+    calls = {"good_once_flat": 0}
+
+    class Fake:
+        def __init__(self, kind):
+            self.kind = kind
+
+        def get_params(self):
+            return {"model_type": "FAKE"}
+
+        def fit(self, X, y):
+            return self
+
+        def predict(self, X):
+            if self.kind == "good_once_flat":
+                calls["good_once_flat"] += 1
+                if calls["good_once_flat"] == 1:
+                    return np.zeros(len(X))
+                return X["f"].values
+            return X["f"].values + rng.normal(0, 3.0, len(X))
+
+    monkeypatch.setattr(core.models, "get_hp_grid",
+                        lambda name: {"kind": ["good_once_flat", "noisy"]})
+    monkeypatch.setattr(core.models, "get_model", lambda name, params: Fake(params["kind"]))
+
+    best = _tune_hyperparams(Fake("noisy"), train, ["f"])
+    assert best == {"kind": "good_once_flat"}

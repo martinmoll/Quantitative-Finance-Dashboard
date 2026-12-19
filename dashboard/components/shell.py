@@ -9,6 +9,7 @@ import streamlit as st
 
 from components.theme import GRAPHITE, FONT_MONO
 from components.workflow import STAGES
+from core.diagnostics import drawdown_series
 
 PAGES = [
     {"key": None, "code": "HOME", "title": "Home", "path": "home.py"},
@@ -153,9 +154,8 @@ def finish_shell(shell, bar, df, current_title: str) -> None:
     params = st.session_state.get("backtest_params")
     if result is not None:
         rets = result["monthly_returns"]
-        cum = (1 + rets).cumprod()
         sr = rets.mean() / rets.std() * (12 ** 0.5) if rets.std() > 0 else 0
-        mdd = (cum / cum.cummax() - 1).min()
+        mdd = drawdown_series(rets).min()
         model_name = params.get("model_name", "—") if params else "—"
         run_html = (
             f'<span class="gr-fig">{model_name}</span> &middot; '

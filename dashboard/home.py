@@ -3,6 +3,7 @@
 
 import streamlit as st
 from components.theme import inject_graphite_theme, GRAPHITE, FONT_MONO, FONT_SANS
+from core.diagnostics import drawdown_series
 
 inject_graphite_theme()
 
@@ -80,8 +81,7 @@ with col_right, st.container(key="gr-panel-run"):
         final_wealth = cum.iloc[-1] * 10000
         total_ret = cum.iloc[-1] - 1
         sr = rets.mean() / rets.std() * (12 ** 0.5) if rets.std() > 0 else 0
-        mdd_cum = cum / cum.cummax() - 1
-        mdd = mdd_cum.min()
+        mdd = drawdown_series(rets).min()
 
         model_name = params.get("model_name", "—") if params else "—"
 
@@ -99,11 +99,13 @@ with col_right, st.container(key="gr-panel-run"):
             f'</div>'
             f'<p style="font-family:{FONT_MONO};font-variant-numeric:tabular-nums;font-size:22px;font-weight:500;'
             f'color:{G["text"]};margin:0;">${final_wealth:,.0f}</p>'
-            f'<p style="font-family:{FONT_MONO};font-variant-numeric:tabular-nums;font-size:12px;color:{G["positive"]};'
-            f'margin:2px 0 8px;">+{total_ret:.0%}</p>'
+            f'<p style="font-family:{FONT_MONO};font-variant-numeric:tabular-nums;font-size:12px;'
+            f'color:{G["positive"] if total_ret >= 0 else G["negative"]};'
+            f'margin:2px 0 8px;">{total_ret:+.0%}</p>'
             f'<div style="display:flex;gap:16px;">'
             f'<span style="font-family:{FONT_SANS};font-size:12px;color:{G["text_secondary"]};">'
-            f'Sharpe <span class="mono" style="color:{G["text"]};font-weight:500;">{sr:.2f}</span></span>'
+            f'Sharpe <span class="mono" style="color:{G["text"]};font-weight:500;">{sr:.2f}</span>'
+            f' <span style="font-size:11px;color:{G["text_muted"]};">raw returns, no RF</span></span>'
             f'<span style="font-family:{FONT_SANS};font-size:12px;color:{G["text_secondary"]};">'
             f'MDD <span class="mono" style="color:{G["negative"]};font-weight:500;">{mdd:.1%}</span></span>'
             f'</div><div style="height:16px;"></div>',

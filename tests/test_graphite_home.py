@@ -49,3 +49,39 @@ def test_home_with_run_is_graphite():
     html = _html(at)
     assert "Last run" in html and "HGB" in html
     assert [b.label for b in at.button] == ["Explore data →", "Build a model", "View full results →"]
+
+
+def _page_with_returns(values):
+    at = AppTest.from_file(PAGE, default_timeout=60)
+    at.session_state["df"] = pd.DataFrame(
+        {"permno": [1, 2, 1, 2], "ym": ["2015-01", "2015-01", "2015-02", "2015-02"]}
+    )
+    rets = pd.Series(values, index=MONTHS[:len(values)])
+    at.session_state["backtest_result"] = {"monthly_returns": rets}
+    at.session_state["backtest_params"] = {"model_name": "HGB", "K": 10}
+    return at.run()
+
+
+def test_last_run_loss_shows_minus_sign_in_negative_colour():
+    from components.theme import GRAPHITE as G
+    at = _page_with_returns([-0.10, -0.10])
+    assert not at.exception, at.exception
+    html = _html(at)
+    assert "+-" not in html
+    assert f'color:{G["negative"]};margin:2px 0 8px;">-19%' in html
+
+
+def test_last_run_gain_shows_plus_sign_in_positive_colour():
+    from components.theme import GRAPHITE as G
+    at = _page_with_returns([0.10, 0.10])
+    assert f'color:{G["positive"]};margin:2px 0 8px;">+21%' in _html(at)
+
+
+def test_last_run_mdd_counts_loss_from_start_value():
+    at = _page_with_returns([-0.10, 0.05])
+    assert "-10.0%" in _html(at)
+
+
+def test_last_run_sharpe_says_raw_returns():
+    at = _page_with_returns([0.01, -0.02, 0.03])
+    assert "raw returns, no RF" in _html(at)

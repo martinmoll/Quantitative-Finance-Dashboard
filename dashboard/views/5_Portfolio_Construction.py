@@ -6,7 +6,7 @@ import pandas as pd
 import numpy as np
 from core.portfolio import build_portfolio_series, holdings_cov
 from core.data_loader import permno_ticker_map
-from core.diagnostics import compute_performance_metrics, effective_bets
+from core.diagnostics import compute_performance_metrics, effective_bets, effective_n
 from core.risk import (
     risk_contribution, factor_exposure, factor_alpha, rolling_factor_exposure,
     transaction_cost_drag, capacity_curve,
@@ -126,7 +126,7 @@ with tab_alloc:
         held = holdings[last_month]
         n_pos = len(held)
         weight_col = held["weight"] if "weight" in held.columns else pd.Series()
-        eff_n = 1.0 / (weight_col ** 2).sum() if len(weight_col) > 0 and weight_col.sum() > 0 else 0
+        eff_n = effective_n(weight_col)
         top10_w = weight_col.abs().nlargest(10).sum() if len(weight_col) > 0 else 0
 
         # Effective N counts weight spread only: at equal weight it reads K no
@@ -154,7 +154,7 @@ with tab_alloc:
     st.subheader("Sector Allocation Over Time")
     if result["holdings"]:
         fig = sector_allocation_chart(result["holdings"], params["strategy_type"])
-        st.plotly_chart(fig, use_container_width=True)
+        st.plotly_chart(fig, width="stretch")
 
 # =========================================================================
 # HOLDINGS TAB
@@ -191,7 +191,7 @@ with tab_holdings:
         if "contribution" in show.columns:
             show["contribution"] = (show["contribution"] * 100).round(2).astype(str) + "%"
         st.markdown(f"**{sel_month}** ({len(held)} positions)")
-        st.dataframe(show.reset_index(drop=True), use_container_width=True)
+        st.dataframe(show.reset_index(drop=True), width="stretch")
 
         # --- Selection history across the full backtest ---
         st.markdown("---")
@@ -239,7 +239,7 @@ with tab_holdings:
                  "avg_weight", "avg_pred", "avg_return", "total_return",
                  "total_contribution"]
         hist = hist[[c for c in order if c in hist.columns]]
-        st.dataframe(hist.reset_index(drop=True), use_container_width=True)
+        st.dataframe(hist.reset_index(drop=True), width="stretch")
 
 # =========================================================================
 # RISK & FACTORS TAB
@@ -271,7 +271,7 @@ with tab_risk:
                             rc.index = [str(p) for p in held["permno"].values]
                         fig = risk_pie_chart(rc)
                         fig.update_layout(title=f"Risk Contribution — {m_name}")
-                        st.plotly_chart(fig, use_container_width=True)
+                        st.plotly_chart(fig, width="stretch")
 
     with risk_right:
         if ff5 is not None:
@@ -301,7 +301,7 @@ with tab_risk:
                     template="graphite", title="Rolling 24-Month Factor Exposures",
                     height=300,
                 )
-                st.plotly_chart(fig, use_container_width=True)
+                st.plotly_chart(fig, width="stretch")
 
     # Jensen's Alpha
     if ff5 is not None:
@@ -355,7 +355,7 @@ with tab_risk:
                     return f"background-color: rgba({_hex_to_rgb(G['negative'])},0.15)"
 
                 styled = exp_df.style.format("{:.3f}").map(_color_exposure)
-                st.dataframe(styled, use_container_width=True)
+                st.dataframe(styled, width="stretch")
 
                 for method_name, m_exp in method_exposures.items():
                     with st.expander(f"Interpretation: {method_name}"):
@@ -375,7 +375,7 @@ with tab_costs:
     tc_col1, tc_col2 = st.columns(2)
     with tc_col1:
         fig = bar_chart(result["turnover"].dropna(), name="Monthly Turnover")
-        st.plotly_chart(fig, use_container_width=True)
+        st.plotly_chart(fig, width="stretch")
     with tc_col2:
         cost_bps = st.number_input("Cost per trade (bps)", value=10.0, step=5.0, key="tc_bps_port")
         # Base this on the GROSS series. result["monthly_returns"] is already
@@ -434,7 +434,7 @@ with tab_costs:
         xaxis_title="AUM ($, log scale)", yaxis_title="Net Sharpe",
         height=290, margin=dict(t=40, b=40),
     )
-    st.plotly_chart(fig, use_container_width=True)
+    st.plotly_chart(fig, width="stretch")
 
     below = cap[cap["net_sr"] < gross_sr / 2]
     if len(below):

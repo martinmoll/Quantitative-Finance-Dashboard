@@ -96,3 +96,25 @@ def test_empty_state_uses_the_graphite_theme():
     assert "background-color: #121417" in css
     assert "#0B375D" not in css and "#AFC6DD" not in css
     assert "Instrument+Sans" not in css
+
+
+def test_sharpe_card_says_raw_returns():
+    gross = pd.Series(np.random.default_rng(0).normal(0.01, 0.04, len(MONTHS)), index=MONTHS)
+    at = _page(_result(gross, 10.0))
+
+    assert not at.exception, at.exception
+    assert "raw returns, no RF" in " ".join(m.value for m in at.markdown)
+
+
+def test_drawdown_trough_counts_loss_from_start_value():
+    """The first month loses 30% and the book never gets back. The trough is
+    the first month, not a later dip below a lower running peak."""
+    gross = pd.Series(0.001, index=MONTHS)
+    gross.iloc[0] = -0.30
+    gross.iloc[30] = -0.02
+    result = _result(gross, 0.0)
+    result["monthly_returns"] = gross
+    at = _page(result)
+
+    assert not at.exception, at.exception
+    assert f"trough {MONTHS[0]}" in " ".join(m.value for m in at.markdown)

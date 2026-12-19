@@ -218,3 +218,27 @@ def test_shell_rules_outrank_the_graphite_page_rules():
     assert selectors
     for s in selectors:
         assert s.startswith('[data-testid="stMain"] .st-key-gr-shell'), s
+
+
+def test_status_bar_mdd_counts_loss_from_start_value():
+    at = _app()
+    at.session_state["backtest_result"] = {
+        "monthly_returns": pd.Series([-0.10, 0.05], index=MONTHS[:2])}
+    at.session_state["backtest_params"] = {"model_name": "HGB"}
+    at.run()
+
+    assert not at.exception, at.exception
+    assert "MDD <span class=\"gr-neg\">-10.0%</span>" in _text(at)
+
+
+@pytest.mark.parametrize("label", [US, NO])
+def test_single_dataset_sets_active_region(monkeypatch, label):
+    """With one dataset there is no selector. active_region must still name
+    that dataset, or page 4 takes an Oslo book for a US book."""
+    monkeypatch.setattr(core.data_loader, "available_datasets",
+                        lambda: {label: Path("fake.parquet")})
+    at = _app()
+
+    assert not at.exception, at.exception
+    assert not at.selectbox
+    assert at.session_state["active_region"] == label

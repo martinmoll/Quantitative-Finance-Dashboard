@@ -73,6 +73,8 @@ elif _labels:
 else:
     region_label = "US (S&P 500 / Nasdaq)"  # nothing built yet → auto-generate US
     selected_path = ""
+if len(_labels) < 2:
+    st.session_state["active_region"] = region_label  # no selector sets it here
 
 region = region_for_label(region_label)
 df, market_monthly, ff5_factors, returns_history = _load_all_data(
