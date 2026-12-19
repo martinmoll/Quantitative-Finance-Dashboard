@@ -171,3 +171,58 @@ def test_a_window_with_nothing_informative_skips_the_retrain(sample_panel):
     result = _run(panel, ["dead_a_xs", "dead_b_xs"])
     assert result.predictions == {}
     assert result.train_dates == []
+
+
+# --- Fama-MacBeth in the walk-forward -----------------------------------------
+# run_walk_forward fitted on train[feature_cols], which has no "ym" column. The
+# model then had no months to group by and set every slope to 0, so it predicted
+# a constant 0 for every stock.
+
+def test_fama_macbeth_walk_forward_learns_the_slope(sample_panel):
+    panel = sample_panel.copy()
+    rng = np.random.default_rng(1)
+    panel["y_xs"] = 0.5 * panel["ret_1_xs"] + 0.1 * rng.normal(size=len(panel))
+    result = run_walk_forward(
+        data=panel, model=get_model("FamaMacBeth", {}), feature_cols=["ret_1_xs"],
+        oos_start="2015-01", retrain_freq=12,
+    )
+    preds = pd.concat(
+        [p.assign(ym=m) for m, p in result.predictions.items()]
+    ).merge(panel[["ym", "permno", "ret_1_xs"]], on=["ym", "permno"])
+    assert preds["pred"].std() > 0
+    slope = np.polyfit(preds["ret_1_xs"], preds["pred"], 1)[0]
+    assert slope == pytest.approx(0.5, abs=0.05)
+
+
+# --- auto-tune keeps the user's other hyperparameters -------------------------
+# The tuned model was built from the grid point alone, so every hyperparameter
+# that is not on the grid fell back to its default.
+
+def test_auto_tune_keeps_non_grid_params(sample_panel, monkeypatch):
+    import core.backtest as bt
+    monkeypatch.setattr(bt, "_tune_hyperparams", lambda *a, **k: {"max_depth": 3})
+    params = {**get_default_params("HGB"), "max_iter": 50, "l2_regularization": 0.7}
+    result = run_walk_forward(
+        data=sample_panel, model=get_model("HGB", params),
+        feature_cols=["ret_1_xs", "bm_xs"], oos_start="2015-01", retrain_freq=12,
+        auto_tune=True,
+    )
+    assert result.model_params["max_depth"] == 3
+    assert result.model_params["max_iter"] == 50
+    assert result.model_params["l2_regularization"] == 0.7
+
+
+def test_auto_tune_scores_each_grid_point_with_the_users_other_params(sample_panel, monkeypatch):
+    import core.backtest as bt
+    import core.models as models
+    seen = []
+
+    def recording_get_model(name, params):
+        seen.append(dict(params))
+        return models.RidgeModel()
+
+    monkeypatch.setattr(models, "get_model", recording_get_model)
+    params = {**get_default_params("HGB"), "max_iter": 50}
+    bt._tune_hyperparams(models.HGBModel(**params), sample_panel, ["ret_1_xs", "bm_xs"])
+    assert seen
+    assert all(p["max_iter"] == 50 for p in seen)

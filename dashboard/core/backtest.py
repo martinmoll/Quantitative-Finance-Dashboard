@@ -80,7 +80,9 @@ def run_walk_forward(
                     from core.models import get_model
                     base_params = model.get_params()
                     model_type = base_params.get("model_type", "HGB")
-                    tuned_model = get_model(model_type, best_params)
+                    # Grid values win; every other hyperparameter stays as the user set it.
+                    user_params = {k: v for k, v in base_params.items() if k != "model_type"}
+                    tuned_model = get_model(model_type, {**user_params, **best_params})
                     fitted_model = _fit_model(tuned_model, train, fit_features)
                 else:
                     fitted_model = _clone_and_fit(model, train, fit_features)
@@ -170,6 +172,11 @@ def _clone_and_fit(model, train: pd.DataFrame, feature_cols: list[str]):
 def _fit_model(model, train: pd.DataFrame, feature_cols: list[str]):
     """Fit a model on training data."""
     X = train[feature_cols].fillna(0.0)
+    # Fama-MacBeth runs one regression per month, so it needs the month of
+    # each row. Its predict() drops this column again.
+    date_col = getattr(model, "_date_col", None)
+    if date_col is not None:
+        X[date_col] = train[date_col].values
     y = train[TRAIN_TARGET]
     model.fit(X, y)
     return model
@@ -193,7 +200,8 @@ def _tune_hyperparams(
 
     param_names = list(grid.keys())
     param_values = list(grid.values())
-    combos = [dict(zip(param_names, vals)) for vals in product(*param_values)]
+    user_params = {k: v for k, v in base_params.items() if k != "model_type"}
+    combos = [{**user_params, **dict(zip(param_names, vals))} for vals in product(*param_values)]
 
     train_months = sorted(train["ym"].unique())
     n_months = len(train_months)

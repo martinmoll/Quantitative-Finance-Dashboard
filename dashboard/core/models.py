@@ -152,8 +152,6 @@ class FamaMacBethModel:
 
     def fit(self, X: pd.DataFrame, y: pd.Series) -> None:
         self._feature_names = list(X.columns)
-        X_with_const = sm.add_constant(X)
-        self._avg_coefs = X_with_const.iloc[0:0].mean()
         all_coefs = []
         if self._date_col in X.columns:
             dates = X[self._date_col].unique()

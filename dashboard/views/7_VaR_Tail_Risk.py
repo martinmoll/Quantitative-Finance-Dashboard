@@ -10,6 +10,7 @@ from core.risk import (
     compute_all_var, parametric_var, historical_var, monte_carlo_var,
     cornish_fisher_var, component_var, rolling_var, var_backtest,
 )
+from core.portfolio import holdings_cov
 from components.metrics import metric_card, metric_card_row, banner
 from components.theory import theory_section
 from components.interpretations import (
@@ -234,7 +235,8 @@ with tab_decomp:
         if "weight" in held.columns and len(held) > 0:
             w = held["weight"].values
             n = len(w)
-            cov = np.eye(n) * 0.01
+            cov = holdings_cov(held["permno"].values,
+                               st.session_state.get("returns_history"), last_month)
             comp = component_var(w / np.abs(w).sum(), cov, confidence)
 
             labels = held["permno"].astype(str).values if "permno" in held.columns else [f"Pos {i}" for i in range(n)]
