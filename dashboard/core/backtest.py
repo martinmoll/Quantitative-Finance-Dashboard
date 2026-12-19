@@ -244,7 +244,7 @@ def _tune_hyperparams(
                 continue
 
         if fold_ics:
-            mean_ic = np.mean(fold_ics)
+            mean_ic = np.nanmean(fold_ics)
             if mean_ic > best_ic:
                 best_ic = mean_ic
                 best_params = combo
