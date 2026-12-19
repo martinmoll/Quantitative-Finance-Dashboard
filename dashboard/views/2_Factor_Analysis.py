@@ -131,7 +131,7 @@ if "Mkt-RF" in factors.columns and len(excess_returns) > window:
         yaxis_title="Beta",
         height=300, margin=dict(t=56, b=40),
     ))
-    st.plotly_chart(fig, use_container_width=True, theme=None)
+    st.plotly_chart(fig, width="stretch", theme=None)
 
 # --- VIF Table ---
 if ff5 is not None and reg_type == "FF5":

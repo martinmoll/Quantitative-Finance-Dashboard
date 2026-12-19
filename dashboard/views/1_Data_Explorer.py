@@ -28,7 +28,7 @@ def _plot(fig):
         paper_bgcolor=G["panel"], plot_bgcolor=G["panel"],
         font=dict(family="IBM Plex Mono, monospace", size=11, color=G["text_secondary"]),
     )
-    st.plotly_chart(fig, use_container_width=True, theme=None)
+    st.plotly_chart(fig, width="stretch", theme=None)
 
 
 st.markdown(

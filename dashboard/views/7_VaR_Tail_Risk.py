@@ -173,7 +173,7 @@ with tab_dist:
         yaxis_title="Frequency",
         showlegend=False,
     ))
-    st.plotly_chart(fig, use_container_width=True, theme=None)
+    st.plotly_chart(fig, width="stretch", theme=None)
 
 # =========================================================================
 # BACKTEST TAB
@@ -214,7 +214,7 @@ with tab_bt:
             title=f"Rolling {rolling_window}-Month VaR vs Actual Losses",
             xaxis_title="Month", yaxis_title="Loss (positive = loss)",
         ))
-        st.plotly_chart(fig, use_container_width=True, theme=None)
+        st.plotly_chart(fig, width="stretch", theme=None)
 
     st.markdown("---")
     st.subheader("VaR Model Validation (Kupiec Test)")
@@ -270,7 +270,7 @@ with tab_decomp:
                 xaxis_title="Position", yaxis_title="% of Total VaR",
                 xaxis_type="category",
             ))
-            st.plotly_chart(fig, use_container_width=True, theme=None)
+            st.plotly_chart(fig, width="stretch", theme=None)
         else:
             st.info("No holdings with weights available for component VaR.")
     else:

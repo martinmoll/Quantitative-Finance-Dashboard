@@ -199,7 +199,7 @@ def comparison_table(configs: list[dict], highlight: bool = True):
         if col in df.columns:
             df[col] = df[col].apply(lambda x: fmt.format(x) if pd.notna(x) else "-")
 
-    st.dataframe(df, use_container_width=True)
+    st.dataframe(df, width="stretch")
 
 
 def regression_table(result: dict):
@@ -229,7 +229,7 @@ def regression_table(result: dict):
         banner("warning",
                f'Alpha not significant — <span class="mono">|t| = {alpha_t:.2f}</span> < 1.96')
 
-    st.dataframe(df, use_container_width=True)
+    st.dataframe(df, width="stretch")
 
     stats_col1, stats_col2 = st.columns(2)
     with stats_col1:
@@ -253,4 +253,4 @@ def vif_table(vif_df: pd.DataFrame):
             return f"background-color: rgba({_hex_to_rgb(C['negative'])},0.15)"
 
     styled = vif_df.style.map(color_vif, subset=["VIF"])
-    st.dataframe(styled, use_container_width=True)
+    st.dataframe(styled, width="stretch")

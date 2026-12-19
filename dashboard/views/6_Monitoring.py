@@ -225,7 +225,7 @@ history and volatile momentum rather than a broken model. Confirm it persists ac
 several months before over-reacting.
         """
     )
-    if st.button("Go to Alpha Model Lab →", type="primary", use_container_width=True):
+    if st.button("Go to Alpha Model Lab →", type="primary", width="stretch"):
         st.switch_page("views/3_Alpha_Model_Lab.py")
 
 
@@ -256,7 +256,7 @@ with tab_drift:
              "accent": C["negative"] if pct_flagged > 0.20 else C["positive"], "variant": "bar"},
         ])
         render_interpretation(interpret_ks_shift(pct_flagged, n_flagged, n_total))
-        st.dataframe(ks_results.head(20), use_container_width=True)
+        st.dataframe(ks_results.head(20), width="stretch")
 
         # Real drift vs stale data: are the flagged features un-refreshed this month?
         if _baseline_months:
@@ -309,7 +309,7 @@ with tab_drift:
                     title="KS D-Statistic Over Time (top 30 features)",
                     height=300,
                 ))
-                st.plotly_chart(fig, use_container_width=True, theme=None)
+                st.plotly_chart(fig, width="stretch", theme=None)
     else:
         st.info(
             "Not enough overlapping feature data between the training window "
@@ -339,7 +339,7 @@ with tab_decay:
             title="IC at Forward Horizons", xaxis_title="Horizon (months)",
             yaxis_title="IC", height=300,
         ))
-        st.plotly_chart(fig, use_container_width=True, theme=None)
+        st.plotly_chart(fig, width="stretch", theme=None)
 
         render_interpretation(interpret_alpha_decay(half_life, ic1))
 
@@ -360,4 +360,4 @@ with tab_stale:
         title="Monthly Turnover (red = stale signal)",
         yaxis_tickformat=".0%", height=260,
     ))
-    st.plotly_chart(fig, use_container_width=True, theme=None)
+    st.plotly_chart(fig, width="stretch", theme=None)
