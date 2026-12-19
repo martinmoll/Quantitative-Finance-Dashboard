@@ -122,8 +122,14 @@ def construct_portfolio(
         # a hedge, not a concentration — and it would make the answer depend on
         # which leg happens to be counted first.
         bottom = _select(df, K_short, max_per_sector, largest=False).copy()
+        prev_short = method_params.pop("prev_weights_short", None)
         long_weights = _compute_weights(top, method, returns_history, **method_params)
-        short_weights = _compute_weights(bottom, method, returns_history, **method_params)
+        # A short earns -return, so the short leg is weighted on -pred: the most
+        # negative prediction is the strongest short.
+        short_weights = _compute_weights(
+            bottom.assign(pred=-bottom["pred"]), method, returns_history,
+            **{**method_params, "prev_weights": prev_short},
+        )
         top["weight"] = long_weights
         top["side"] = "long"
         bottom["weight"] = -short_weights
@@ -156,8 +162,11 @@ def _compute_weights(
 
     elif method == "inverse_vol":
         if "vol_12m_xs" in selected.columns:
-            vols = selected["vol_12m_xs"].fillna(1.0).values
-            vols = np.maximum(vols, 0.01)
+            # vol_12m_xs is a cross-sectional z-score, not a volatility: it is
+            # negative for below-average names. The panel has no raw volatility
+            # column, so exp(z) stands in as a positive proxy that keeps the
+            # order. A missing value counts as average volatility (z = 0).
+            vols = np.exp(selected["vol_12m_xs"].fillna(0.0).values)
         else:
             vols = np.ones(n)
         inv_vol = 1.0 / vols
@@ -274,6 +283,17 @@ def _get_cov_matrix(
     return np.eye(n) * 0.01
 
 
+def _leg_reference(prev_weights: pd.Series, permnos, sign: float) -> np.ndarray | None:
+    """Last month's weights of one leg's names, as a vector that sums to 1.
+
+    ``sign`` is 1.0 for the long leg and -1.0 for the short leg. Only the part
+    of a name's old weight on the same side counts. Returns None if the leg
+    held none of these names.
+    """
+    ref = np.array([max(sign * prev_weights.get(p, 0.0), 0.0) for p in permnos])
+    return ref / ref.sum() if ref.sum() > 0 else None
+
+
 def build_returns_history(panel: pd.DataFrame) -> pd.DataFrame:
     """Monthly realized returns as a ym x permno frame, for covariance estimation.
 
@@ -354,23 +374,24 @@ def build_portfolio_series(
         else:
             ic_vals[m] = np.nan
 
-        mvo_prev = None
+        mvo_prev = mvo_prev_short = None
         if method == "mvo" and prev_weights is not None:
             # _mvo_weights lines this vector up *positionally* against the
             # selected frame, so it has to be the same names in the same order.
             # Going through _apply_vol_tilt/_select is what guarantees that.
             # Ranking on the untilted pred here — as this did — already picks a
             # different book for any vol_tilt > 0, so the turnover penalty was
-            # priced against names the book does not hold.
-            top_permnos = _select(
-                _apply_vol_tilt(df_m, vol_tilt), K, max_per_sector, largest=True,
-            )["permno"].values
-            mvo_prev = np.array([prev_weights.get(p, 0.0) for p in top_permnos])
-            pw_sum = mvo_prev.sum()
-            if pw_sum > 0:
-                mvo_prev = mvo_prev / pw_sum
-            else:
-                mvo_prev = None
+            # priced against names the book does not hold. Each leg gets its own
+            # reference: last month's long (or short) weight of the names in it.
+            tilted = _apply_vol_tilt(df_m, vol_tilt)
+            mvo_prev = _leg_reference(
+                prev_weights, _select(tilted, K, max_per_sector, largest=True)["permno"], 1.0,
+            )
+            if strategy_type == "long_short":
+                mvo_prev_short = _leg_reference(
+                    prev_weights,
+                    _select(tilted, K_short, max_per_sector, largest=False)["permno"], -1.0,
+                )
 
         # Point-in-time slice: at month m only returns realized up to and
         # including m are known. ret_1[m] is the return over month m, so it is
@@ -389,13 +410,10 @@ def build_portfolio_series(
             # and df_m is already capped above. max_per_sector is a selection
             # rule rather than a filter, so it has to be forwarded here.
             max_per_sector=max_per_sector,
-            prev_weights=mvo_prev, **method_params,
+            prev_weights=mvo_prev, prev_weights_short=mvo_prev_short, **method_params,
         )
 
         port_ret = (held["weight"] * held[EVAL_TARGET]).sum()
-
-        if regime_on is not None and m in regime_on.index and not regime_on[m]:
-            port_ret = 0.0
 
         holdings[m] = held
 
@@ -403,16 +421,19 @@ def build_portfolio_series(
         held_weights = held.set_index("permno")["weight"]
         curr_weights.loc[held_weights.index] = held_weights.values
 
-        if prev_weights is not None:
-            aligned_c, aligned_p = curr_weights.align(prev_weights, fill_value=0.0)
-            traded = 0.5 * (aligned_c - aligned_p).abs().sum()
-            turnover_vals[m] = traded
-        else:
-            # First month builds the whole book from cash, so it is a full
-            # one-way turnover. Reported as NaN (there is no prior month to
-            # compare against) but it still costs money to trade.
-            traded = 1.0
-            turnover_vals[m] = np.nan
+        if regime_on is not None and m in regime_on.index and not regime_on[m]:
+            # Filter off: the book is cash. Only the exit from last month's
+            # book is traded, and the next month on buys the book from cash.
+            port_ret = 0.0
+            curr_weights = curr_weights * 0.0
+
+        # From cash (the first month, or after a skipped month) the previous
+        # book is all zeros, so the build is charged by the same rule.
+        if prev_weights is None:
+            prev_weights = pd.Series(dtype=float)
+        aligned_c, aligned_p = curr_weights.align(prev_weights, fill_value=0.0)
+        traded = 0.5 * (aligned_c - aligned_p).abs().sum()
+        turnover_vals[m] = traded
 
         # Turnover is 0.5*sum|dw|, so doubling recovers the notional traded.
         gross_returns[m] = port_ret
@@ -434,9 +455,9 @@ def net_returns_at_cost(gross: pd.Series, turnover: pd.Series, cost_bps: float) 
     """Restate gross monthly returns net of a one-way cost of ``cost_bps``.
 
     Uses the same rule as ``build_portfolio_series``. The cost is the notional
-    traded (two times one-way turnover) times ``cost_bps``. A month with NaN
-    turnover builds the book from cash, so it is charged as a full turnover of
-    1.0. This is the first month, and the first month after a skipped month.
+    traded (two times one-way turnover) times ``cost_bps``. A build from cash
+    has a real turnover in the series (0.5 x gross exposure), so every month
+    is charged by the same rule.
     """
-    traded = turnover.reindex(gross.index).fillna(1.0)
+    traded = turnover.reindex(gross.index)
     return gross - traded * cost_bps / 10_000 * 2

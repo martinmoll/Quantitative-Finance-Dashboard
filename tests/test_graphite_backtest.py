@@ -16,7 +16,7 @@ NAVY = ["#0B375D", "#4FC3E8", "#AFC6DD", "#7C97B4", "#1C6299", "#195379"]
 def _result(cost_bps=10.0):
     gross = pd.Series(np.random.default_rng(0).normal(0.01, 0.04, len(MONTHS)), index=MONTHS)
     turnover = pd.Series(0.4, index=MONTHS)
-    turnover.iloc[0] = np.nan
+    turnover.iloc[0] = 0.5  # the build from cash
     return {
         "monthly_returns": net_returns_at_cost(gross, turnover, cost_bps),
         "monthly_returns_gross": gross,

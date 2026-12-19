@@ -14,7 +14,7 @@ MONTHS = [f"{y}-{m:02d}" for y in range(2015, 2020) for m in range(1, 13)]
 
 def _result(gross, cost_bps):
     turnover = pd.Series(0.4, index=MONTHS)
-    turnover.iloc[0] = np.nan
+    turnover.iloc[0] = 0.5  # the build from cash
     return {
         "monthly_returns": net_returns_at_cost(gross, turnover, cost_bps),
         "monthly_returns_gross": gross,
