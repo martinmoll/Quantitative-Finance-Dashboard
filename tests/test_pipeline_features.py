@@ -358,3 +358,23 @@ def test_sector_rel_mom_is_sector_mean_minus_market_mean():
     market_mean = 0.05
     assert out.loc["A", "sector_rel_mom"] == pytest.approx(0.15 - market_mean)
     assert out.loc["C", "sector_rel_mom"] == pytest.approx(-0.05 - market_mean)
+
+
+def _oi_filer(op_income):
+    data = _one_filer([1.0] * 5)
+    data["AAA"]["income"]["OperatingIncome"] = op_income
+    return data
+
+
+def test_oi_growth_from_a_loss_is_positive():
+    """Operating income -10 -> +10 is an improvement, not a -200% fall."""
+    out = _by_filing(compute_fundamental_features(
+        _oi_filer([-10.0, 5.0, 5.0, 5.0, 10.0])))
+    assert out.loc["2025-05", "oi_growth_yoy"] == pytest.approx(2.0)
+
+
+def test_oi_growth_from_zero_is_nan():
+    out = _by_filing(compute_fundamental_features(
+        _oi_filer([0.0, 5.0, 5.0, 5.0, 10.0])))
+    assert "oi_growth_yoy" not in out.columns or np.isnan(
+        out.loc["2025-05", "oi_growth_yoy"])
