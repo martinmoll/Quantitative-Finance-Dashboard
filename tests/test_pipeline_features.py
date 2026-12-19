@@ -378,3 +378,27 @@ def test_oi_growth_from_zero_is_nan():
         _oi_filer([0.0, 5.0, 5.0, 5.0, 10.0])))
     assert "oi_growth_yoy" not in out.columns or np.isnan(
         out.loc["2025-05", "oi_growth_yoy"])
+
+
+def test_mom_of_mom_is_the_change_in_6_month_momentum():
+    """mom_of_mom at month m is ret_2_6[m] - ret_2_6[m-1] for the same ticker.
+    A diff that used month m+1 gives different values and fails this test."""
+    panel = pd.DataFrame({
+        "ticker": ["A", "B", "A", "B", "A", "B"],
+        "ym": ["2024-01", "2024-01", "2024-02", "2024-02", "2024-03", "2024-03"],
+        "ret_1": [0.01, 0.02, 0.03, -0.01, 0.00, 0.02],
+        "ret_2_6": [0.10, 0.50, 0.30, 0.20, 0.25, 0.60],
+        "ret_2_12": [0.00, 0.10, 0.05, 0.40, 0.45, 0.30],
+    })
+    out = compute_peer_features(panel, {"A": "Tech", "B": "Fin"})
+    out = out.set_index(["ticker", "ym"])
+
+    assert np.isnan(out.loc[("A", "2024-01"), "mom_of_mom"])
+    assert np.isnan(out.loc[("B", "2024-01"), "mom_of_mom"])
+    assert out.loc[("A", "2024-02"), "mom_of_mom"] == pytest.approx(0.20)
+    assert out.loc[("A", "2024-03"), "mom_of_mom"] == pytest.approx(-0.05)
+    assert out.loc[("B", "2024-02"), "mom_of_mom"] == pytest.approx(-0.30)
+    assert out.loc[("B", "2024-03"), "mom_of_mom"] == pytest.approx(0.40)
+
+    later = out.xs("2024-03", level="ym")
+    assert not np.allclose(later["mom_of_mom"], later["mom_accel"])

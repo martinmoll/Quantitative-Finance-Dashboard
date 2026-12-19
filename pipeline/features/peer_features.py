@@ -141,7 +141,7 @@ def _add_lagged_diffs(df: pd.DataFrame, result: pd.DataFrame):
 
     for col, out_col in [
         ("ret_2_12", "mom_accel"),
-        ("ret_2_12", "mom_of_mom"),
+        ("ret_2_6", "mom_of_mom"),
         ("vol_12m", "delta_vol"),
         ("bm", "delta_bm"),
     ]:
