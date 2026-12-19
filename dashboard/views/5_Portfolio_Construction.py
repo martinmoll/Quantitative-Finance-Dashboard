@@ -6,7 +6,7 @@ import pandas as pd
 import numpy as np
 from core.portfolio import build_portfolio_series
 from core.data_loader import permno_ticker_map
-from core.diagnostics import compute_performance_metrics, effective_bets
+from core.diagnostics import compute_performance_metrics, effective_bets, effective_n
 from core.risk import (
     risk_contribution, factor_exposure, factor_alpha, rolling_factor_exposure,
     transaction_cost_drag, capacity_curve,
@@ -126,7 +126,7 @@ with tab_alloc:
         held = holdings[last_month]
         n_pos = len(held)
         weight_col = held["weight"] if "weight" in held.columns else pd.Series()
-        eff_n = 1.0 / (weight_col ** 2).sum() if len(weight_col) > 0 and weight_col.sum() > 0 else 0
+        eff_n = effective_n(weight_col)
         top10_w = weight_col.abs().nlargest(10).sum() if len(weight_col) > 0 else 0
 
         # Effective N counts weight spread only: at equal weight it reads K no

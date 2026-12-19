@@ -109,3 +109,59 @@ def test_charts_and_table_draw_on_the_graphite_panel():
         assert layout["paper_bgcolor"] == layout["plot_bgcolor"] == GRAPHITE["panel"]
     assert len(at.dataframe) == 0
     assert list(at.table[0].value.columns[:2]) == ["VaR", "CVaR"]
+
+
+def _page_with_returns(values):
+    at = AppTest.from_file(PAGE, default_timeout=120)
+    rets = pd.Series(values, index=[f"{2010 + i // 12}-{i % 12 + 1:02d}" for i in range(len(values))])
+    held = pd.DataFrame({"permno": [10001, 10002, 10003, 10004], "weight": [0.3, 0.3, -0.2, -0.2]})
+    at.session_state["backtest_result"] = {"monthly_returns": rets, "holdings": {rets.index[-1]: held}}
+    at.session_state["pinned_configs"] = []
+    return at.run()
+
+
+def _card(at, label):
+    return next(m.value for m in at.markdown if f">{label}<" in m.value)
+
+
+def test_sortino_uses_downside_deviation():
+    """Repeated [3%, -2%, 4%, -2%, 5%, -2%]: all losses are equal, so the std of
+    the losses is 0. Downside deviation is sqrt(0.0002), so Sortino is 2.45."""
+    at = _page_with_returns([0.03, -0.02, 0.04, -0.02, 0.05, -0.02] * 10)
+
+    assert not at.exception, at.exception
+    assert ">2.45<" in _card(at, "Sortino Ratio")
+
+
+def test_monte_carlo_cards_show_dash_below_24_months():
+    at = _page_with_returns(list(np.random.default_rng(0).normal(0.01, 0.04, 12)))
+
+    assert not at.exception, at.exception
+    html = " ".join(m.value for m in at.markdown)
+    assert "nan%" not in html
+    for label in ["Monte Carlo VaR", "Monte Carlo CVaR"]:
+        card = _card(at, label)
+        assert ">—<" in card and "&lt; 24 months" in card, card
+    table = at.table[0].value
+    assert table.loc["Monte Carlo", "VaR"] == "—"
+    assert table.loc["Cornish-Fisher", "CVaR"] == "—"
+
+
+def test_monte_carlo_cvar_shows_dash_for_heavy_tailed_fit():
+    """Cauchy returns give a t fit with df <= 2, so the CVaR is NaN by design."""
+    at = _page_with_returns(list(np.random.default_rng(0).standard_cauchy(60) * 0.01))
+
+    assert not at.exception, at.exception
+    card = _card(at, "Monte Carlo CVaR")
+    assert ">—<" in card and "df ≤ 2" in card, card
+    assert "nan%" not in " ".join(m.value for m in at.markdown)
+
+
+def test_decomposition_axis_is_categorical():
+    """Permnos as text look like numbers to Plotly, so the axis must be a category axis."""
+    at = _page()
+
+    assert not at.exception, at.exception
+    charts = [e for e in _elements(at._tree) if getattr(e, "type", "") == "plotly_chart"]
+    decomp = next(c for c in charts if "Component VaR" in c.proto.spec)
+    assert json.loads(decomp.proto.spec)["layout"]["xaxis"]["type"] == "category"

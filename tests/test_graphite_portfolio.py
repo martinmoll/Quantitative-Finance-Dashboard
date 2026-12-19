@@ -80,3 +80,21 @@ def test_one_method_names_the_control_strip():
     msg = " ".join(i.value for i in at.info)
     assert "sidebar" not in msg
     assert "control strip" in msg
+
+
+def test_effective_n_is_set_for_long_short_book():
+    """Long-short weights add to about 0. Effective N must use gross weights,
+    so 10 long and 10 short at equal weight reads 20, not 0."""
+    preds = _predictions()
+    at = AppTest.from_file(PAGE, default_timeout=120)
+    at.session_state["backtest_result"] = build_portfolio_series(
+        preds, K=10, strategy_type="long_short", K_short=10)
+    at.session_state["backtest_predictions"] = preds
+    at.session_state["backtest_params"] = {**PARAMS, "strategy_type": "long_short"}
+    at.session_state["ff5_factors"] = _ff5()
+    at.session_state["df"] = pd.DataFrame({"permno": range(10001, 10041), "ticker": "T"})
+    at.run()
+
+    assert not at.exception, at.exception
+    card = next(m.value for m in at.markdown if ">Effective N<" in m.value)
+    assert ">20.0<" in card, card
