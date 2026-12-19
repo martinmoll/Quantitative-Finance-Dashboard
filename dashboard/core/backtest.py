@@ -200,7 +200,8 @@ def _tune_hyperparams(
 
     param_names = list(grid.keys())
     param_values = list(grid.values())
-    combos = [dict(zip(param_names, vals)) for vals in product(*param_values)]
+    user_params = {k: v for k, v in base_params.items() if k != "model_type"}
+    combos = [{**user_params, **dict(zip(param_names, vals))} for vals in product(*param_values)]
 
     train_months = sorted(train["ym"].unique())
     n_months = len(train_months)

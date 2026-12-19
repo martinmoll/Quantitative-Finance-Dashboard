@@ -210,3 +210,19 @@ def test_auto_tune_keeps_non_grid_params(sample_panel, monkeypatch):
     assert result.model_params["max_depth"] == 3
     assert result.model_params["max_iter"] == 50
     assert result.model_params["l2_regularization"] == 0.7
+
+
+def test_auto_tune_scores_each_grid_point_with_the_users_other_params(sample_panel, monkeypatch):
+    import core.backtest as bt
+    import core.models as models
+    seen = []
+
+    def recording_get_model(name, params):
+        seen.append(dict(params))
+        return models.RidgeModel()
+
+    monkeypatch.setattr(models, "get_model", recording_get_model)
+    params = {**get_default_params("HGB"), "max_iter": 50}
+    bt._tune_hyperparams(models.HGBModel(**params), sample_panel, ["ret_1_xs", "bm_xs"])
+    assert seen
+    assert all(p["max_iter"] == 50 for p in seen)
