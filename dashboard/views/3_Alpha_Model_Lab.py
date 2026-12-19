@@ -228,9 +228,11 @@ with main_col:
             auto_tune=auto_tune, data_fingerprint=cache.dataset_fingerprint(df),
             oos_start=oos_start, rolling_window=rolling_window,
         )
-        predictions = cache.get_predictions(pred_key)
+        # The cache keeps the whole run, so a cached run restores the same
+        # session state as a fresh one.
+        run = cache.get_predictions(pred_key)
 
-        if predictions is None:
+        if run is None:
             model = get_model(model_name, model_params)
             progress = st.progress(0, text="Running walk-forward backtest...")
             result = run_walk_forward(
@@ -243,14 +245,17 @@ with main_col:
                 ),
             )
             progress.empty()
-            predictions = result.predictions
-            cache.save_predictions(pred_key, predictions)
-            st.session_state.backtest_feature_importance = result.feature_importance
-            st.session_state.backtest_train_dates = result.train_dates
-            st.session_state.backtest_tuned_params = result.tuned_params
-        else:
-            st.session_state.backtest_feature_importance = None
-            st.session_state.backtest_train_dates = []
+            run = {
+                "predictions": result.predictions,
+                "feature_importance": result.feature_importance,
+                "train_dates": result.train_dates,
+                "tuned_params": result.tuned_params,
+            }
+            cache.save_predictions(pred_key, run)
+        predictions = run["predictions"]
+        st.session_state.backtest_feature_importance = run["feature_importance"]
+        st.session_state.backtest_train_dates = run["train_dates"]
+        st.session_state.backtest_tuned_params = run["tuned_params"]
 
         port_key = cache.portfolio_key(
             pred_key, K, vol_tilt, regime_lookback,

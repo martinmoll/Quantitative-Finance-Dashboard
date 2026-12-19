@@ -49,7 +49,9 @@ def prediction_key(model_type, model_params, retrain_every, feature_cols=None, w
         # max_features and Fama-MacBeth inverts the design matrix, so those
         # two do change. v4: Fama-MacBeth gets the month of each row in the
         # walk-forward (it predicted a constant 0 before), and auto-tune keeps
-        # the user's hyperparameters that are not on the grid.
+        # the user's hyperparameters that are not on the grid. The entry is
+        # now the whole run (predictions, feature importance, train dates,
+        # tuned params), not the predictions alone.
         'predictions_version': 4,
         'model_type': model_type,
         'model_params': model_params,
