@@ -4,6 +4,24 @@ import numpy as np
 import pandas as pd
 
 
+def complete_month_ends(daily: pd.Series) -> pd.Series:
+    """Last value of each month, without the month that is still in progress.
+
+    ``resample("ME").last()`` also makes a row for the current month. Its return
+    is a part-month return, and the assembler uses ret_1 of month t+1 as y_raw
+    of month t. Keep the last month only when its last observation is on or
+    after that month's last business day.
+    """
+    monthly = daily.resample("ME").last()
+    if len(daily) == 0:
+        return monthly
+    last_obs = daily.index[-1].normalize()
+    last_bday = pd.offsets.BMonthEnd().rollback(last_obs + pd.offsets.MonthEnd(0))
+    if last_obs < last_bday:
+        monthly = monthly.iloc[:-1]
+    return monthly
+
+
 def compute_price_features(
     prices: pd.DataFrame,
     market_daily: pd.Series,
@@ -32,7 +50,7 @@ def compute_price_features(
         volume = df["Volume"].dropna() if "Volume" in df.columns else pd.Series(dtype=float)
         daily_ret = close.pct_change()
 
-        month_ends = close.resample("ME").last().dropna()
+        month_ends = complete_month_ends(close).dropna()
         shares = shares_outstanding.get(ticker, np.nan)
 
         for i in range(len(month_ends)):

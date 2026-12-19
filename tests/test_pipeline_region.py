@@ -48,3 +48,35 @@ def test_build_capm_factors_applies_rf():
     assert common
     for i in common:
         assert abs(f.loc[i, "rf_ff"] - 0.001) < 1e-12
+
+
+def test_build_capm_factors_drop_the_month_in_progress():
+    idx = pd.bdate_range("2022-01-03", "2022-03-15")
+    close = pd.Series(np.linspace(100, 130, len(idx)), index=idx)
+
+    f = build_capm_factors(close, rf_monthly=None)
+
+    assert "2022-03" not in f.index
+    assert f.index.max() == "2022-02"
+
+
+def test_build_capm_factors_keep_a_month_that_ends_on_a_weekend():
+    idx = pd.date_range("2024-01-01", "2024-03-31", freq="D")  # 31st is a Sunday
+    close = pd.Series(np.linspace(100, 130, len(idx)), index=idx)
+
+    f = build_capm_factors(close, rf_monthly=None)
+
+    assert f.index.max() == "2024-03"
+
+
+def test_usdnok_monthly_drops_the_month_in_progress(monkeypatch):
+    from pipeline.fetchers import fx
+
+    idx = pd.bdate_range("2022-01-03", "2022-03-15")
+    frame = pd.DataFrame({"Close": np.linspace(10.0, 11.0, len(idx))}, index=idx)
+    monkeypatch.setattr(fx.yf, "download", lambda *a, **k: frame)
+
+    ret = fx.fetch_usdnok_monthly()
+
+    assert "2022-03" not in ret.index
+    assert ret.index.max() == "2022-02"
