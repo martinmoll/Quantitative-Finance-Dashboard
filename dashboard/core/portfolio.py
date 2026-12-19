@@ -283,6 +283,21 @@ def _get_cov_matrix(
     return np.eye(n) * 0.01
 
 
+def holdings_cov(permnos, returns_history: pd.DataFrame | None, month: str,
+                 window: int = 60) -> np.ndarray:
+    """Covariance of the held names, for the risk displays.
+
+    Uses the last ``window`` months of ``returns_history`` up to and including
+    ``month``. ``ret_1[month]`` is the return over that month, so it is known
+    when the book is formed; later months are not used. Names with too little
+    history get what ``_get_cov_matrix`` gives them.
+    """
+    hist = None
+    if returns_history is not None:
+        hist = returns_history.loc[returns_history.index <= month].tail(window)
+    return _get_cov_matrix(np.asarray(permnos), hist, len(permnos))
+
+
 def _leg_reference(prev_weights: pd.Series, permnos, sign: float) -> np.ndarray | None:
     """Last month's weights of one leg's names, as a vector that sums to 1.
 

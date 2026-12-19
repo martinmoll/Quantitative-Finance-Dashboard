@@ -672,3 +672,35 @@ def test_long_short_mvo_with_uneven_legs_and_turnover_penalty(sample_predictions
         K_short=12, tc_bps=10.0, regime_lookback=0,
     )
     assert len(out["monthly_returns"]) == 12
+
+
+# --- covariance for the risk displays ------------------------------------------
+# Component VaR (page 7) and Risk Contribution (page 5) used np.eye(n) * 0.01,
+# so every contribution was just w_i^2. They must use the covariance of the held
+# names from the returns known at the holdings month, and nothing later.
+
+def _two_vol_history():
+    months = [f"{2010 + i // 12}-{i % 12 + 1:02d}" for i in range(72)]
+    s1 = np.tile([1.0, -1.0], 36)
+    s2 = np.tile([1.0, 1.0, -1.0, -1.0], 18)  # orthogonal to s1
+    hist = pd.DataFrame({1: 0.10 * s1, 2: 0.02 * s2}, index=months)
+    return months, hist
+
+
+def test_holdings_cov_gives_component_var_from_real_vols():
+    from core.portfolio import holdings_cov
+    from core.risk import component_var
+    months, hist = _two_vol_history()
+    m = months[59]
+    hist.loc[hist.index > m] = [5.0, -5.0]  # future returns: must be ignored
+    cov = holdings_cov([1, 2], hist, m)
+    comp = component_var(np.array([0.5, 0.5]), cov, 0.95)
+    np.testing.assert_allclose(comp.to_numpy(), [0.081, 0.003], atol=0.002)
+
+
+def test_holdings_cov_uses_the_last_60_months_up_to_the_holdings_month():
+    from core.portfolio import holdings_cov
+    months, hist = _two_vol_history()
+    hist.iloc[:12] = [9.0, 9.0]  # older than the 60-month window
+    cov = holdings_cov([1, 2], hist, months[71])
+    np.testing.assert_allclose(cov, hist.iloc[12:].cov().to_numpy())

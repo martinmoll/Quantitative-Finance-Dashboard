@@ -4,7 +4,7 @@
 import streamlit as st
 import pandas as pd
 import numpy as np
-from core.portfolio import build_portfolio_series
+from core.portfolio import build_portfolio_series, holdings_cov
 from core.data_loader import permno_ticker_map
 from core.diagnostics import compute_performance_metrics, effective_bets
 from core.risk import (
@@ -256,10 +256,12 @@ with tab_risk:
                     last_m = sorted(port["holdings"].keys())[-1]
                     held = port["holdings"][last_m]
                     if "weight" in held.columns:
-                        w = held["weight"].abs().values
-                        n = len(w)
-                        cov = np.eye(n) * 0.01
-                        rc = risk_contribution(w / w.sum(), cov)
+                        # Signed weights: with a real covariance a short hedges
+                        # the longs, so its sign matters.
+                        w = held["weight"].values
+                        cov = holdings_cov(held["permno"].values,
+                                           st.session_state.get("returns_history"), last_m)
+                        rc = risk_contribution(w, cov)
                         if "sector" in held.columns:
                             rc.index = [
                                 f"{p} ({s})" for p, s in
@@ -451,10 +453,12 @@ with tab_compare:
         comp = []
         cost_bps_cmp = st.number_input("Cost per trade (bps)", value=10.0, step=5.0, key="tc_bps_cmp")
         for m_name, port in method_results.items():
-            p = compute_performance_metrics(port["monthly_returns"])
+            # Gross series, as in the Costs tab: monthly_returns is already net
+            # of cost_bps, and Cost_SR is subtracted below.
+            p = compute_performance_metrics(port["monthly_returns_gross"])
             p["Strategy"] = m_name
             p["Mean Turnover"] = port["turnover"].dropna().mean()
-            ann_vol_m = port["monthly_returns"].std() * np.sqrt(12)
+            ann_vol_m = port["monthly_returns_gross"].std() * np.sqrt(12)
             tc_m = transaction_cost_drag(port["turnover"], cost_bps_cmp, ann_vol_m)
             p["TC Drag"] = tc_m["TC_annual"]
             p["Net SR"] = p["SR"] - tc_m["Cost_SR"]
