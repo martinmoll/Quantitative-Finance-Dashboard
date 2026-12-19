@@ -92,8 +92,9 @@ def compute_fundamental_features(
 
             if i >= 4:
                 prev_eps = _safe_get(inc, "DilutedEPS", i - 4)
-                if prev_eps and prev_eps != 0 and eps:
-                    row["earn_growth_yoy"] = eps / prev_eps - 1
+                # Divide by |prev_eps| so a move from a loss to a profit is positive.
+                if prev_eps and eps is not None:
+                    row["earn_growth_yoy"] = (eps - prev_eps) / abs(prev_eps)
 
             if revenue and revenue > 0:
                 row["gm_q"] = _safe_div(gross_profit, revenue)
@@ -251,4 +252,6 @@ def _ttm(data: dict, field: str, idx: int):
         v = _safe_get(data, field, j)
         if v is not None:
             vals.append(v)
-    return sum(vals) if len(vals) == 4 else (_safe_get(data, field, idx) or np.nan)
+    # A trailing twelve months needs all four quarters; one quarter alone is
+    # not an annual figure.
+    return sum(vals) if len(vals) == 4 else np.nan

@@ -42,7 +42,7 @@ def compute_peer_features(
     df = df.merge(sector_mom_df, on=["ym", "sector"], how="left")
     result["sector_mom_lag1"] = df["sector_mom_lag1"].values
 
-    result["sector_rel_mom"] = result["sector_ret_avg"] - result["mkt_ret_dispersion"]
+    result["sector_rel_mom"] = result["sector_ret_avg"] - df.groupby("ym")["ret_1"].transform("mean").values
 
     # Industry-level
     result["ind_mom"] = df.groupby(["ym", "industry"])["ret_1"].transform("mean")
@@ -98,7 +98,9 @@ def compute_peer_features(
 
     # Leader return
     if "me" in df.columns:
-        leader_df = df.loc[df.groupby(["ym", "sector"])["me"].idxmax()][["ym", "sector", "ret_1"]].copy()
+        # A sector with no market cap has no leader: its leader_ret stays NaN.
+        has_me = df.dropna(subset=["me"])
+        leader_df = df.loc[has_me.groupby(["ym", "sector"])["me"].idxmax()][["ym", "sector", "ret_1"]].copy()
         leader_df = leader_df.rename(columns={"ret_1": "leader_ret"})
         df = df.merge(leader_df, on=["ym", "sector"], how="left")
         result["leader_ret"] = df["leader_ret"].values

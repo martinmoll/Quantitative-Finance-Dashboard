@@ -249,3 +249,112 @@ def test_a_filer_that_stops_does_not_carry_forever():
     """Stale figures must expire, or a delisted name keeps reporting."""
     out = compute_fundamental_features(_two_quarter_filer())
     assert out["ym"].max() == "2020-10"            # Q2 published 08, carried 3
+
+
+def _one_filer(net_income, eps=None):
+    n = len(net_income)
+    return {
+        "AAA": {
+            "quarters": pd.date_range("2024-01-01", periods=n, freq="QE"),
+            "income": {"NetIncome": net_income,
+                       "DilutedEPS": eps if eps is not None else [1.0] * n},
+            "balance": {"TotalAssets": [500.0] * n,
+                        "TotalEquityGrossMinorityInterest": [200.0] * n},
+            "cashflow": {},
+            "market_cap": 1000.0,
+        }
+    }
+
+
+def _by_filing(out):
+    """One row per filing: the month each quarter is first published."""
+    return out.drop_duplicates("ym").set_index("ym")
+
+
+def test_ttm_is_nan_until_four_quarters_are_known():
+    """A single quarter is not a trailing-twelve-month figure. It made ep
+    about 4x too small for the first three filings."""
+    out = _by_filing(compute_fundamental_features(_one_filer([100.0] * 5)))
+    for ym in ["2024-05", "2024-08", "2024-11"]:
+        assert np.isnan(out.loc[ym, "ep"])
+    assert out.loc["2025-02", "ep"] == pytest.approx(400.0 / 1000.0)
+    assert out.loc["2025-05", "ep"] == pytest.approx(400.0 / 1000.0)
+
+
+def test_ttm_is_nan_when_a_quarter_in_the_window_is_missing():
+    out = _by_filing(compute_fundamental_features(
+        _one_filer([100.0, 100.0, np.nan, 100.0, 100.0])))
+    assert np.isnan(out.loc["2025-02", "ep"])
+    assert np.isnan(out.loc["2025-05", "ep"])
+
+
+def test_ttm_counts_a_zero_quarter():
+    out = _by_filing(compute_fundamental_features(
+        _one_filer([100.0, 0.0, 100.0, 100.0, 100.0])))
+    assert out.loc["2025-02", "ep"] == pytest.approx(300.0 / 1000.0)
+
+
+def test_eps_growth_from_a_loss_is_positive():
+    """EPS -1 -> +1 is an improvement, not a -200% fall."""
+    out = _by_filing(compute_fundamental_features(
+        _one_filer([1.0] * 5, eps=[-1.0, 0.5, 0.5, 0.5, 1.0])))
+    assert out.loc["2025-05", "earn_growth_yoy"] == pytest.approx(2.0)
+
+
+def test_eps_growth_to_zero_and_from_zero():
+    out = _by_filing(compute_fundamental_features(
+        _one_filer([1.0] * 5, eps=[1.0, 0.5, 0.5, 0.5, 0.0])))
+    assert out.loc["2025-05", "earn_growth_yoy"] == pytest.approx(-1.0)
+    out = _by_filing(compute_fundamental_features(
+        _one_filer([1.0] * 5, eps=[0.0, 0.5, 0.5, 0.5, 1.0])))
+    assert "earn_growth_yoy" not in out.columns or np.isnan(
+        out.loc["2025-05", "earn_growth_yoy"])
+
+
+def _daily_prices(end):
+    dates = pd.bdate_range("2023-01-02", end)
+    price = np.linspace(100.0, 150.0, len(dates))
+    frame = pd.DataFrame({"Close": price, "Volume": 1e6}, index=dates)
+    market = pd.Series(np.linspace(400.0, 450.0, len(dates)), index=dates)
+    return pd.concat({"AAA": frame}, axis=1), market
+
+
+def test_price_features_drop_the_month_in_progress():
+    """A half-finished month gives a partial ret_1. The assembler uses it as
+    y_raw of the previous month, so that month would train on a part-month."""
+    prices, market = _daily_prices("2024-03-15")
+    out = compute_price_features(prices, market, {"AAA": 1e6})
+    assert "2024-03" not in set(out["ym"])
+    assert out["ym"].max() == "2024-02"
+
+
+def test_price_features_keep_a_month_that_ends_on_its_last_business_day():
+    prices, market = _daily_prices("2024-02-29")
+    out = compute_price_features(prices, market, {"AAA": 1e6})
+    assert out["ym"].max() == "2024-02"
+
+
+def _peer_frame():
+    return pd.DataFrame({
+        "ticker": ["A", "B", "C", "D"],
+        "ym": ["2024-01"] * 4,
+        "ret_1": [0.10, 0.20, -0.10, 0.00],
+        "me": [10.0, 20.0, np.nan, np.nan],
+    })
+
+
+def test_leader_ret_when_a_sector_has_no_market_cap():
+    """idxmax raises on an all-NaN group under pandas 3 (yfinance often has
+    no sharesOutstanding)."""
+    sectors = {"A": "Tech", "B": "Tech", "C": "Fin", "D": "Fin"}
+    out = compute_peer_features(_peer_frame(), sectors).set_index("ticker")
+    assert out.loc["A", "leader_ret"] == pytest.approx(0.20)
+    assert np.isnan(out.loc["C", "leader_ret"])
+
+
+def test_sector_rel_mom_is_sector_mean_minus_market_mean():
+    sectors = {"A": "Tech", "B": "Tech", "C": "Fin", "D": "Fin"}
+    out = compute_peer_features(_peer_frame(), sectors).set_index("ticker")
+    market_mean = 0.05
+    assert out.loc["A", "sector_rel_mom"] == pytest.approx(0.15 - market_mean)
+    assert out.loc["C", "sector_rel_mom"] == pytest.approx(-0.05 - market_mean)
