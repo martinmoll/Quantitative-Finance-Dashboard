@@ -6,7 +6,7 @@ from pathlib import Path
 import pytest
 from streamlit.testing.v1 import AppTest
 
-PAGE = str(Path(__file__).parent.parent / "dashboard" / "pages" / "9_Strategy_Rules.py")
+PAGE = str(Path(__file__).parent.parent / "dashboard" / "views" / "9_Strategy_Rules.py")
 SECRET_KEY = "strategy_rules_password"
 OLD_HEX = ("#0B375D", "#4FC3E8", "#AFC6DD", "#7C97B4", "#1C6299", "#195379",  # navy
            "#F4F4F1", "#DEDFDB", "#5A606B", "#1F3FBF")                          # Ledger

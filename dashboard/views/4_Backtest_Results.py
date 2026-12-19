@@ -1,4 +1,4 @@
-# dashboard/pages/4_Backtest_Results.py
+# dashboard/views/4_Backtest_Results.py
 """Page 4: Backtest Results & Diagnostics — tabbed layout."""
 
 import re

@@ -63,7 +63,7 @@ Single-context: `CONTEXT.md` and `docs/adr/` at the repo root. See `docs/agents/
 During implementation, delegate by area:
 - `pipeline/features/*` or the assembler → `pipeline-feature-engineer`
 - A new or changed data source → `data-source-integrator`
-- `dashboard/pages/*` or `dashboard/components/*` → `dashboard-page-builder`
+- `dashboard/views/*` or `dashboard/components/*` → `dashboard-page-builder`
 - The final diff check before done → `test-review-guardian`
 
 ## Self-check: catch these failure modes

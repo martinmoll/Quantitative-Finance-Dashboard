@@ -1,4 +1,4 @@
-# dashboard/pages/7_VaR_Tail_Risk.py
+# dashboard/views/7_VaR_Tail_Risk.py
 """Page 7: Value at Risk & Tail Risk Analysis — tabbed layout."""
 
 import streamlit as st

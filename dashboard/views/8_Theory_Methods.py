@@ -1,4 +1,4 @@
-# dashboard/pages/8_Theory_Methods.py
+# dashboard/views/8_Theory_Methods.py
 """Page 8: Theory & Methods — standalone educational overview."""
 
 import streamlit as st

@@ -1,4 +1,4 @@
-# dashboard/pages/6_Monitoring.py
+# dashboard/views/6_Monitoring.py
 """Page 6: Monitoring & OOD Detection — alert-first layout."""
 
 import streamlit as st
@@ -226,7 +226,7 @@ several months before over-reacting.
         """
     )
     if st.button("Go to Alpha Model Lab →", type="primary", use_container_width=True):
-        st.switch_page("pages/3_Alpha_Model_Lab.py")
+        st.switch_page("views/3_Alpha_Model_Lab.py")
 
 
 if n_red >= 2:

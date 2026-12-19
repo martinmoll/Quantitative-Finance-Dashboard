@@ -79,7 +79,7 @@ dashboard/
     metrics.py            # Metric cards, banners, tables
     workflow.py           # Navigation stepper
     interpretations.py    # Context-aware metric interpretations
-  pages/                  # Streamlit multipage views
+  views/                  # Streamlit multipage views
 pipeline/
   __init__.py             # Pipeline orchestrator (yfinance -> features -> dataset)
   config.py               # Paths, column schema, constants

@@ -1,4 +1,4 @@
-# dashboard/pages/5_Portfolio_Construction.py
+# dashboard/views/5_Portfolio_Construction.py
 """Page 5: Portfolio Construction & Risk Analysis — tabbed layout."""
 
 import streamlit as st

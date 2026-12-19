@@ -30,8 +30,8 @@ These were tested in a small app in headless Chromium on Linux, on 2026-12-18.
 
 1. `st.button(..., shortcut="alt+4")` is accepted. Pressing Alt+4 clicks the button. `st.switch_page` then opens the page.
 2. `st.navigation(pages, position="hidden")` hides the page list. No sidebar is drawn.
-3. With `st.navigation`, the entry script runs on every page. Widgets that the entry script draws (status bar, command line, key row) show on every page. They also show when a page URL is opened directly. Exception (found in T2): `dashboard/pages/` exists, so Streamlit starts in its old pages-folder mode. If the first request after the server starts is a page URL, not `/`, that page runs alone, with the old sidebar and no shell. This stays so until a session opens `/`. This is the same as the behaviour before T2.
-4. URL paths stay the same. `pages/4_Backtest_Results.py` is served at `/Backtest_Results`, as now.
+3. With `st.navigation`, the entry script runs on every page. Widgets that the entry script draws (status bar, command line, key row) show on every page. They also show when a page URL is opened directly. Exception (found in T2, now gone): while a folder `dashboard/pages/` existed, Streamlit started in its old pages-folder mode. If the first request after the server started was a page URL, not `/`, that page ran alone, with the old sidebar and no shell. The page files are now in `dashboard/views/`. There is no `pages/` folder, so `st.navigation` is the only mode.
+4. URL paths stay the same. `views/4_Backtest_Results.py` is served at `/Backtest_Results`, as before the rename.
 5. A command line made with `st.text_input(on_change=...)` works. The callback reads the code, clears the input, and stores the target page. The main script then calls `st.switch_page`.
 
 Not tested:
@@ -63,7 +63,7 @@ In this order:
 
 `st.switch_page` clears all widget state. So app.py keeps the dataset choice in `_region_choice`, a non-widget key, and `open_shell()` gives it back to the selector after a page change.
 
-Move the current home-page body (header, "Start here" panel, "Last run" panel) to a new file `dashboard/home.py`. Register it as the default page. Do not put it in `pages/`.
+Move the current home-page body (header, "Start here" panel, "Last run" panel) to a new file `dashboard/home.py`. Register it as the default page. Do not put it in `views/`.
 
 ### 4.3 Page registry
 
@@ -72,16 +72,16 @@ One list in a new module `components/shell.py`. Each entry has: key digit, code,
 | Key | Code | Page file |
 |-----|------|-----------|
 | — | `HOME` | `home.py` |
-| Alt+0 | `PIPE` | `pages/0_Data_Pipeline.py` |
-| Alt+1 | `DATA` | `pages/1_Data_Explorer.py` |
-| Alt+2 | `FACT` | `pages/2_Factor_Analysis.py` |
-| Alt+3 | `LAB` | `pages/3_Alpha_Model_Lab.py` |
-| Alt+4 | `BT` | `pages/4_Backtest_Results.py` |
-| Alt+5 | `PORT` | `pages/5_Portfolio_Construction.py` |
-| Alt+6 | `MON` | `pages/6_Monitoring.py` |
-| Alt+7 | `VAR` | `pages/7_VaR_Tail_Risk.py` |
-| Alt+8 | `THRY` | `pages/8_Theory_Methods.py` |
-| Alt+9 | `RULE` | `pages/9_Strategy_Rules.py` |
+| Alt+0 | `PIPE` | `views/0_Data_Pipeline.py` |
+| Alt+1 | `DATA` | `views/1_Data_Explorer.py` |
+| Alt+2 | `FACT` | `views/2_Factor_Analysis.py` |
+| Alt+3 | `LAB` | `views/3_Alpha_Model_Lab.py` |
+| Alt+4 | `BT` | `views/4_Backtest_Results.py` |
+| Alt+5 | `PORT` | `views/5_Portfolio_Construction.py` |
+| Alt+6 | `MON` | `views/6_Monitoring.py` |
+| Alt+7 | `VAR` | `views/7_VaR_Tail_Risk.py` |
+| Alt+8 | `THRY` | `views/8_Theory_Methods.py` |
+| Alt+9 | `RULE` | `views/9_Strategy_Rules.py` |
 
 The command line also accepts the digit alone (`4` opens `BT`). Codes are not case-sensitive. An unknown code shows one line of error text in the command line area. It does not raise an exception.
 

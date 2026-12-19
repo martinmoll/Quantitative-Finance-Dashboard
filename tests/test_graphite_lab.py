@@ -7,7 +7,7 @@ import pandas as pd
 import pytest
 from streamlit.testing.v1 import AppTest
 
-PAGE = str(Path(__file__).parent.parent / "dashboard" / "pages" / "3_Alpha_Model_Lab.py")
+PAGE = str(Path(__file__).parent.parent / "dashboard" / "views" / "3_Alpha_Model_Lab.py")
 NAVY_HEX = ["#0B375D", "#4FC3E8", "#AFC6DD", "#7C97B4", "#1C6299", "#195379"]
 MONTHS = [f"{y}-{m:02d}" for y in range(2008, 2020) for m in range(1, 13)]
 

@@ -9,7 +9,7 @@ from streamlit.testing.v1 import AppTest
 
 from components.theme import GRAPHITE
 
-PAGE = str(Path(__file__).parent.parent / "dashboard" / "pages" / "7_VaR_Tail_Risk.py")
+PAGE = str(Path(__file__).parent.parent / "dashboard" / "views" / "7_VaR_Tail_Risk.py")
 MONTHS = [f"{y}-{m:02d}" for y in range(2015, 2020) for m in range(1, 13)]
 NAVY = ["#0B375D", "#4FC3E8", "#AFC6DD", "#7C97B4", "#1C6299", "#195379"]
 

@@ -12,16 +12,16 @@ from components.workflow import STAGES
 
 PAGES = [
     {"key": None, "code": "HOME", "title": "Home", "path": "home.py"},
-    {"key": "0", "code": "PIPE", "title": "Data Pipeline", "path": "pages/0_Data_Pipeline.py"},
-    {"key": "1", "code": "DATA", "title": "Data Explorer", "path": "pages/1_Data_Explorer.py"},
-    {"key": "2", "code": "FACT", "title": "Factor Analysis", "path": "pages/2_Factor_Analysis.py"},
-    {"key": "3", "code": "LAB", "title": "Alpha Model Lab", "path": "pages/3_Alpha_Model_Lab.py"},
-    {"key": "4", "code": "BT", "title": "Backtest Results", "path": "pages/4_Backtest_Results.py"},
-    {"key": "5", "code": "PORT", "title": "Portfolio Construction", "path": "pages/5_Portfolio_Construction.py"},
-    {"key": "6", "code": "MON", "title": "Monitoring", "path": "pages/6_Monitoring.py"},
-    {"key": "7", "code": "VAR", "title": "VaR & Tail Risk", "path": "pages/7_VaR_Tail_Risk.py"},
-    {"key": "8", "code": "THRY", "title": "Theory & Methods", "path": "pages/8_Theory_Methods.py"},
-    {"key": "9", "code": "RULE", "title": "Strategy Rules", "path": "pages/9_Strategy_Rules.py"},
+    {"key": "0", "code": "PIPE", "title": "Data Pipeline", "path": "views/0_Data_Pipeline.py"},
+    {"key": "1", "code": "DATA", "title": "Data Explorer", "path": "views/1_Data_Explorer.py"},
+    {"key": "2", "code": "FACT", "title": "Factor Analysis", "path": "views/2_Factor_Analysis.py"},
+    {"key": "3", "code": "LAB", "title": "Alpha Model Lab", "path": "views/3_Alpha_Model_Lab.py"},
+    {"key": "4", "code": "BT", "title": "Backtest Results", "path": "views/4_Backtest_Results.py"},
+    {"key": "5", "code": "PORT", "title": "Portfolio Construction", "path": "views/5_Portfolio_Construction.py"},
+    {"key": "6", "code": "MON", "title": "Monitoring", "path": "views/6_Monitoring.py"},
+    {"key": "7", "code": "VAR", "title": "VaR & Tail Risk", "path": "views/7_VaR_Tail_Risk.py"},
+    {"key": "8", "code": "THRY", "title": "Theory & Methods", "path": "views/8_Theory_Methods.py"},
+    {"key": "9", "code": "RULE", "title": "Strategy Rules", "path": "views/9_Strategy_Rules.py"},
 ]
 
 G = GRAPHITE

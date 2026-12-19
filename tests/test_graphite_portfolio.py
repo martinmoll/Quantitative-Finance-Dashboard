@@ -8,7 +8,7 @@ from streamlit.testing.v1 import AppTest
 
 from core.portfolio import build_portfolio_series
 
-PAGE = str(Path(__file__).parent.parent / "dashboard" / "pages" / "5_Portfolio_Construction.py")
+PAGE = str(Path(__file__).parent.parent / "dashboard" / "views" / "5_Portfolio_Construction.py")
 MONTHS = [f"{y}-{m:02d}" for y in range(2015, 2018) for m in range(1, 13)]
 NAVY = ["#0B375D", "#4FC3E8", "#AFC6DD", "#7C97B4", "#1C6299", "#195379"]
 PARAMS = {"model_name": "HGB", "K": 10, "K_short": 10, "strategy_type": "long_only",

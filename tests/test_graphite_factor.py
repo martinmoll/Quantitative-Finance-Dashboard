@@ -8,7 +8,7 @@ from streamlit.testing.v1 import AppTest
 from components.theme import GRAPHITE
 from core.data_loader import compute_market_monthly
 
-PAGE = str(Path(__file__).parent.parent / "dashboard" / "pages" / "2_Factor_Analysis.py")
+PAGE = str(Path(__file__).parent.parent / "dashboard" / "views" / "2_Factor_Analysis.py")
 NAVY_HEX = ["#0B375D", "#4FC3E8", "#AFC6DD", "#7C97B4", "#1C6299", "#195379"]
 NAVY_PRIMARY_RGB = "79,195,232"
 

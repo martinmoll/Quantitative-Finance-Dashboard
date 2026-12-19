@@ -7,7 +7,7 @@ from streamlit.testing.v1 import AppTest
 
 from components.strategy_rules_content import CHECKS, RULES, TRIED_AND_REMOVED
 
-PAGE = str(Path(__file__).parent.parent / "dashboard" / "pages" / "9_Strategy_Rules.py")
+PAGE = str(Path(__file__).parent.parent / "dashboard" / "views" / "9_Strategy_Rules.py")
 SECRET_KEY = "strategy_rules_password"
 FIRST_RULE = RULES[0]["title"]
 

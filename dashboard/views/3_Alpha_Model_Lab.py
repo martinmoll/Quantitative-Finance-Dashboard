@@ -1,4 +1,4 @@
-# dashboard/pages/3_Alpha_Model_Lab.py
+# dashboard/views/3_Alpha_Model_Lab.py
 """Page 3: Alpha Model Lab — configure, train, and launch backtests."""
 
 import streamlit as st

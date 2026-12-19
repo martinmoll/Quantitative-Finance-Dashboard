@@ -1,4 +1,4 @@
-# dashboard/pages/9_Strategy_Rules.py
+# dashboard/views/9_Strategy_Rules.py
 """Page 9: Strategy Rules — every rule that shapes a backtest, behind a password."""
 
 import hmac

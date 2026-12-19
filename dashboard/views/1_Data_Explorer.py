@@ -1,4 +1,4 @@
-# dashboard/pages/1_Data_Explorer.py
+# dashboard/views/1_Data_Explorer.py
 """Page 1: Data Explorer — understand the dataset before modeling."""
 
 import streamlit as st

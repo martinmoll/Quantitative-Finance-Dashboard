@@ -1,4 +1,4 @@
-# dashboard/pages/2_Factor_Analysis.py
+# dashboard/views/2_Factor_Analysis.py
 """Page 2: Factor Analysis — CAPM and Fama-French regressions."""
 
 import streamlit as st

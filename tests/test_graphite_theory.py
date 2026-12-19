@@ -4,7 +4,7 @@ from pathlib import Path
 
 from streamlit.testing.v1 import AppTest
 
-PAGE = str(Path(__file__).parent.parent / "dashboard" / "pages" / "8_Theory_Methods.py")
+PAGE = str(Path(__file__).parent.parent / "dashboard" / "views" / "8_Theory_Methods.py")
 NAVY = ("#0B375D", "#4FC3E8", "#AFC6DD", "#7C97B4", "#1C6299", "#195379")
 
 

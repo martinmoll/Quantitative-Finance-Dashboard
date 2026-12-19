@@ -10,7 +10,7 @@ import numpy as np
 import pandas as pd
 from streamlit.testing.v1 import AppTest
 
-PAGE = str(Path(__file__).parent.parent / "dashboard" / "pages" / "1_Data_Explorer.py")
+PAGE = str(Path(__file__).parent.parent / "dashboard" / "views" / "1_Data_Explorer.py")
 NAVY_HEX = ["#0B375D", "#4FC3E8", "#AFC6DD", "#7C97B4", "#1C6299", "#195379"]
 
 

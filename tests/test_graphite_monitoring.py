@@ -6,7 +6,7 @@ import numpy as np
 import pandas as pd
 from streamlit.testing.v1 import AppTest
 
-PAGE = str(Path(__file__).parent.parent / "dashboard" / "pages" / "6_Monitoring.py")
+PAGE = str(Path(__file__).parent.parent / "dashboard" / "views" / "6_Monitoring.py")
 MONTHS = [f"{y}-{m:02d}" for y in range(2015, 2020) for m in range(1, 13)]
 OOS = [m for m in MONTHS if m >= "2018-01"]
 NAVY_HEX = ["#0B375D", "#4FC3E8", "#AFC6DD", "#7C97B4", "#1C6299", "#195379"]

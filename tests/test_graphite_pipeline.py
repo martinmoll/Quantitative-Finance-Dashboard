@@ -6,7 +6,7 @@ import pandas as pd
 import pytest
 from streamlit.testing.v1 import AppTest
 
-PAGE = str(Path(__file__).parent.parent / "dashboard" / "pages" / "0_Data_Pipeline.py")
+PAGE = str(Path(__file__).parent.parent / "dashboard" / "views" / "0_Data_Pipeline.py")
 NAVY = ["#0B375D", "#4FC3E8", "#AFC6DD", "#7C97B4", "#1C6299", "#195379"]
 
 

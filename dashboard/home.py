@@ -66,10 +66,10 @@ with col_left, st.container(key="gr-panel-start"):
     btn_l, btn_r, _ = st.columns([1, 1, 2])
     with btn_l:
         if st.button("Explore data →", type="primary"):
-            st.switch_page("pages/1_Data_Explorer.py")
+            st.switch_page("views/1_Data_Explorer.py")
     with btn_r:
         if st.button("Build a model"):
-            st.switch_page("pages/3_Alpha_Model_Lab.py")
+            st.switch_page("views/3_Alpha_Model_Lab.py")
 
 with col_right, st.container(key="gr-panel-run"):
     result = st.session_state.get("backtest_result")
@@ -110,7 +110,7 @@ with col_right, st.container(key="gr-panel-run"):
             unsafe_allow_html=True,
         )
         if st.button("View full results →"):
-            st.switch_page("pages/4_Backtest_Results.py")
+            st.switch_page("views/4_Backtest_Results.py")
     else:
         st.markdown(
             f'<p style="font-family:{FONT_MONO};font-size:11px;font-weight:600;text-transform:uppercase;'

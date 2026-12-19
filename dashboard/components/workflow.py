@@ -10,35 +10,35 @@ STAGES = [
         "key": "data",
         "label": "Data",
         "description": "Load market data",
-        "page": "pages/0_Data_Pipeline.py",
+        "page": "views/0_Data_Pipeline.py",
         "complete_check": lambda: st.session_state.get("df") is not None,
     },
     {
         "key": "explore",
         "label": "Explore",
         "description": "Explore data & factors",
-        "page": "pages/1_Data_Explorer.py",
+        "page": "views/1_Data_Explorer.py",
         "complete_check": lambda: st.session_state.get("df") is not None,
     },
     {
         "key": "model",
         "label": "Build",
         "description": "Configure & run backtest",
-        "page": "pages/3_Alpha_Model_Lab.py",
+        "page": "views/3_Alpha_Model_Lab.py",
         "complete_check": lambda: st.session_state.get("backtest_result") is not None,
     },
     {
         "key": "results",
         "label": "Results",
         "description": "Review backtest diagnostics",
-        "page": "pages/4_Backtest_Results.py",
+        "page": "views/4_Backtest_Results.py",
         "complete_check": lambda: st.session_state.get("backtest_result") is not None,
     },
     {
         "key": "portfolio",
         "label": "Portfolio",
         "description": "Construction & risk analysis",
-        "page": "pages/5_Portfolio_Construction.py",
+        "page": "views/5_Portfolio_Construction.py",
         "complete_check": lambda: (
             st.session_state.get("backtest_result") is not None
             and st.session_state.get("backtest_predictions") is not None
@@ -48,7 +48,7 @@ STAGES = [
         "key": "monitor",
         "label": "Monitor",
         "description": "OOD detection & tail risk",
-        "page": "pages/6_Monitoring.py",
+        "page": "views/6_Monitoring.py",
         "complete_check": lambda: st.session_state.get("backtest_result") is not None,
     },
 ]
@@ -169,6 +169,6 @@ def render_empty_state(current_stage: str) -> bool:
     col1, col2, col3 = st.columns([2, 1, 2])
     with col2:
         if st.button("Go to Alpha Model Lab  →", type="primary"):
-            st.switch_page("pages/3_Alpha_Model_Lab.py")
+            st.switch_page("views/3_Alpha_Model_Lab.py")
 
     return True

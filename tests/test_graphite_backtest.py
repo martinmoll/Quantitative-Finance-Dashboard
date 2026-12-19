@@ -8,7 +8,7 @@ from streamlit.testing.v1 import AppTest
 
 from core.portfolio import net_returns_at_cost
 
-PAGE = str(Path(__file__).parent.parent / "dashboard" / "pages" / "4_Backtest_Results.py")
+PAGE = str(Path(__file__).parent.parent / "dashboard" / "views" / "4_Backtest_Results.py")
 MONTHS = [f"{y}-{m:02d}" for y in range(2015, 2020) for m in range(1, 13)]
 NAVY = ["#0B375D", "#4FC3E8", "#AFC6DD", "#7C97B4", "#1C6299", "#195379"]
 
