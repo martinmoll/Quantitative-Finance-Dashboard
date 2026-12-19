@@ -5,7 +5,7 @@ import pandas as pd
 import numpy as np
 from components.theme import PIN_COLORS, palette, base_layout as _base_layout
 from components.metrics import _hex_to_rgb
-from core.diagnostics import drawdown_series
+from core.diagnostics import drawdown_series, realized_returns
 
 
 def cumulative_wealth_chart(
@@ -65,7 +65,11 @@ def drawdown_chart(returns_dict: dict[str, pd.Series], start_val: float = 10000)
 
 
 def monthly_heatmap(returns: pd.Series) -> go.Figure:
-    df = returns.to_frame("ret")
+    """Heatmap of strategy returns, each cell on the month it was earned.
+
+    ``returns`` is keyed by formation month (label m is earned over m+1).
+    """
+    df = realized_returns(returns).to_frame("ret")
     df["year"] = df.index.str[:4]
     df["month"] = df.index.str[5:7].astype(int)
     pivot = df.pivot_table(values="ret", index="year", columns="month", aggfunc="first")
@@ -220,6 +224,19 @@ def traffic_light_dashboard(alerts: dict[str, dict]) -> go.Figure:
 
 
 def risk_pie_chart(risk_contributions: pd.Series, top_n: int = 10) -> go.Figure:
+    if (risk_contributions < 0).any():
+        # A hedge has a negative share, which a pie cannot show. Draw one bar
+        # per name: risk added in the primary colour, risk removed in green.
+        C = palette()
+        rc = risk_contributions.sort_values()
+        fig = go.Figure(data=go.Bar(
+            x=rc.values, y=rc.index.astype(str), orientation="h",
+            marker_color=[C["positive"] if v < 0 else C["primary"] for v in rc.values],
+            hovertemplate="%{y}<br>Risk contribution: %{x:.1%}<extra></extra>",
+        ))
+        fig.update_layout(**_base_layout(title="Risk Contribution (%)", height=400,
+                                         xaxis_tickformat=".0%"))
+        return fig
     if len(risk_contributions) > top_n:
         top = risk_contributions.nlargest(top_n)
         other = risk_contributions.sum() - top.sum()

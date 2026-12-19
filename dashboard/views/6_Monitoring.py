@@ -97,7 +97,10 @@ rolling_6m_ic = ic.rolling(6, min_periods=3).mean()
 latest_rolling_ic = rolling_6m_ic.iloc[-1] if len(rolling_6m_ic) > 0 else 0
 latest_monthly_ic = ic.iloc[-1] if len(ic) > 0 else 0
 
-stale_df = signal_staleness(result["turnover"], threshold=0.10, consecutive=3)
+# A cash month (regime filter off, or too few names) trades nothing by design,
+# so its zero turnover is not a stale signal. Leave those months out.
+_cash = result.get("cash", pd.Series(dtype=bool)).reindex(result["turnover"].index, fill_value=False)
+stale_df = signal_staleness(result["turnover"][~_cash], threshold=0.10, consecutive=3)
 stale_active = stale_df["stale"].iloc[-1] if len(stale_df) > 0 else False
 
 pct_flagged = 0
@@ -143,11 +146,13 @@ alerts = {
 }
 
 if ff5 is not None:
-    exp = factor_exposure(result["monthly_returns"], ff5)
+    # Style tilts only. A long-only book has a market beta near 1 by design,
+    # so Mkt-RF would always be red; the Portfolio page still shows it.
+    exp = factor_exposure(result["monthly_returns"], ff5).drop("Mkt-RF", errors="ignore")
     max_drift = exp.abs().max() if len(exp) > 0 else 0
     alerts["Factor Drift"] = {
         "status": "red" if max_drift > 0.10 else "green",
-        "value": f"Max |β|: {max_drift:.3f}",
+        "value": f"Max style |β|: {max_drift:.3f}",
     }
 
 n_red = sum(1 for a in alerts.values() if a["status"] == "red")

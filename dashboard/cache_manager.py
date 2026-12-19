@@ -77,7 +77,10 @@ def portfolio_key(pred_key, K, vol_tilt, regime_lookback, strategy_type="long_on
         # v3: inverse_vol uses exp(vol z-score), the short leg is weighted on
         # -pred, a regime-off month holds cash, and a build from cash is charged
         # 0.5 x gross exposure as turnover (it was charged 1.0).
-        'construction_version': 3,
+        # v4: a month with too few names holds cash like a regime-off month,
+        # and the result carries a "cash" flag per month.
+        # v5: the live month (no y_raw yet) is left out of the return series.
+        'construction_version': 5,
         'pred_key': pred_key,
         'K': K,
         'vol_tilt': vol_tilt,

@@ -195,8 +195,10 @@ def comparison_table(configs: list[dict], highlight: bool = True):
         "Net SR": "{:.2f}",
     }
 
-    for col, fmt in format_map.items():
-        if col in df.columns:
+    for col in df.columns:
+        # A "Gross " column has the format of the metric it names.
+        fmt = format_map.get(col.removeprefix("Gross "))
+        if fmt:
             df[col] = df[col].apply(lambda x: fmt.format(x) if pd.notna(x) else "-")
 
     st.dataframe(df, width="stretch")

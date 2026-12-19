@@ -270,6 +270,51 @@ def test_regime_filter_holds_cash_and_pays_only_exit_and_reentry():
     np.testing.assert_almost_equal(to["2015-05"], 0.5)
     np.testing.assert_almost_equal(gross["2015-05"] - net["2015-05"], 0.0010, decimal=10)
     pd.testing.assert_series_equal(net_returns_at_cost(gross, to, 10.0), net)
+    assert out["cash"].loc[months].tolist() == [False, False, True, True, False, False]
+
+
+def test_too_few_names_holds_cash_and_pays_only_exit_and_reentry():
+    """A month with too few names is a cash month, like a regime-filter month:
+    sell the book once, earn nothing, then buy it back from cash."""
+    months, permnos, preds = _series_inputs()
+    preds["2015-03"] = preds["2015-03"].head(5)  # below 2 * K
+    preds["2015-04"] = preds["2015-04"].head(5)
+    out = build_portfolio_series(
+        predictions=preds, method="equal_weight", K=10, strategy_type="long_only",
+        K_short=10, vol_tilt=0.0, regime_lookback=0, cost_bps=10.0,
+    )
+    gross, net, to = out["monthly_returns_gross"], out["monthly_returns"], out["turnover"]
+    # Exit to cash: sell the whole book once.
+    np.testing.assert_almost_equal(to["2015-03"], 0.5)
+    assert gross["2015-03"] == 0.0
+    np.testing.assert_almost_equal(net["2015-03"], -0.0010, decimal=10)
+    # Stay in cash: no trade, no cost.
+    assert to["2015-04"] == 0.0
+    assert net["2015-04"] == 0.0
+    # Re-enter from cash: buy the whole book once.
+    np.testing.assert_almost_equal(to["2015-05"], 0.5)
+    np.testing.assert_almost_equal(gross["2015-05"] - net["2015-05"], 0.0010, decimal=10)
+    pd.testing.assert_series_equal(net_returns_at_cost(gross, to, 10.0), net)
+    assert out["cash"].loc[months].tolist() == [False, False, True, True, False, False]
+
+
+
+def test_live_month_with_no_realized_return_is_left_out_of_the_returns():
+    """The last formation month has no y_raw yet. Its book is real, but its
+    return is unknown, so it must not enter the series as 0% less cost."""
+    months, permnos, preds = _series_inputs()
+    live = months[-1]
+    preds[live] = preds[live].assign(y_raw=np.nan)
+    out = build_portfolio_series(
+        predictions=preds, method="equal_weight", K=10, strategy_type="long_only",
+        K_short=10, vol_tilt=0.0, regime_lookback=0, cost_bps=10.0,
+    )
+    assert live not in out["monthly_returns"].index
+    assert live not in out["monthly_returns_gross"].index
+    assert list(out["monthly_returns"].index) == months[:-1]
+    # The current book is still shown and its trade is still recorded.
+    assert len(out["holdings"][live]) == 10
+    assert live in out["turnover"].index
 
 
 # --- idiosyncratic volatility cap ------------------------------------------
@@ -598,7 +643,7 @@ def test_net_returns_at_cost_reproduces_series(sample_predictions):
 
 
 def test_net_returns_at_cost_after_skipped_month_and_slice(sample_predictions):
-    """A month too thin to trade resets the book. The next month builds the
+    """A month too thin to trade puts the book in cash. The next month builds the
     book from cash and is charged for that build. A display slice that starts on that month,
     or on an ordinary month, must still match the stored net series."""
     preds = dict(sample_predictions)
@@ -609,7 +654,7 @@ def test_net_returns_at_cost_after_skipped_month_and_slice(sample_predictions):
         regime_lookback=0, cost_bps=25.0,
     )
     gross, turnover, net = out["monthly_returns_gross"], out["turnover"], out["monthly_returns"]
-    assert "2015-05" not in gross.index
+    assert gross["2015-05"] == 0.0
     np.testing.assert_almost_equal(turnover["2015-06"], 0.5)
     for start in ("2015-03", "2015-06", "2015-07"):
         g = gross[gross.index >= start]

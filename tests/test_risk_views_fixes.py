@@ -54,7 +54,10 @@ def test_compare_methods_charges_the_cost_once():
     tc = transaction_cost_drag(port["turnover"], 10.0, gross.std() * np.sqrt(12))
     expected = compute_performance_metrics(gross)["SR"] - tc["Cost_SR"]
     assert table.loc["equal_weight", "Net SR"] == f"{expected:.2f}"
-    assert table.loc["equal_weight", "SR"] == f"{compute_performance_metrics(gross)['SR']:.2f}"
+    assert table.loc["equal_weight", "Gross SR"] == f"{compute_performance_metrics(gross)['SR']:.2f}"
+    # Every column computed from the gross series says so.
+    assert {"Gross Ann Return", "Gross MDD"} <= set(table.columns)
+    assert not {"SR", "Ann Return", "MDD"} & set(table.columns)
 
 
 def _risk_values(at, title_part):
@@ -95,8 +98,10 @@ def test_risk_contribution_uses_the_holdings_covariance():
     held = port["holdings"][last]
     expected = risk_contribution(held["weight"].to_numpy(),
                                  holdings_cov(held["permno"].to_numpy(), hist, last))
-    np.testing.assert_allclose(_numbers(pie["values"]), expected.to_numpy())
-    assert _numbers(pie["values"]).std() > 0.01  # not the flat w^2 answer
+    # One sampled correlation is negative here, so the page draws bars, not a pie.
+    vals = _numbers(pie["values"] if pie["type"] == "pie" else pie["x"])
+    np.testing.assert_allclose(np.sort(vals), np.sort(expected.to_numpy()))
+    assert vals.std() > 0.01  # not the flat w^2 answer
 
 
 def test_component_var_uses_the_holdings_covariance():
@@ -114,3 +119,62 @@ def test_component_var_uses_the_holdings_covariance():
     # 0.081 / (0.081 + 0.003): the 10%-vol name carries ~96% of the VaR.
     assert shares["10001"] > 95.0
     assert shares["10002"] < 5.0
+
+
+def _page5(preds, hist=None, params=PARAMS):
+    at = AppTest.from_file(str(VIEWS / "5_Portfolio_Construction.py"), default_timeout=120)
+    at.session_state["backtest_result"] = build_portfolio_series(
+        preds, K=params["K"], strategy_type=params["strategy_type"], K_short=params["K_short"])
+    at.session_state["backtest_predictions"] = preds
+    at.session_state["backtest_params"] = params
+    if hist is not None:
+        at.session_state["returns_history"] = hist
+    at.session_state["df"] = pd.DataFrame({"permno": range(10001, 10041), "ticker": "T"})
+    return at.run()
+
+
+def test_holdings_say_which_month_the_return_was_earned():
+    """Holdings of formation month m earn y_raw over m+1. The page must say so."""
+    at = _page5(_predictions())
+    assert not at.exception, at.exception
+    head = next(m.value for m in at.markdown if "positions)" in m.value)
+    assert "2017-12" in head and "2018-01" in head, head
+
+
+def test_risk_contribution_with_a_hedge_is_a_bar_chart():
+    """A name that moves against the book has a negative risk contribution.
+    A pie cannot show that, so the page draws bars, one per name."""
+    from core.portfolio import holdings_cov
+    from core.risk import risk_contribution
+    preds = _predictions()
+    rng = np.random.default_rng(6)
+    factor = rng.normal(0, 0.05, len(MONTHS))
+    load = np.where(np.arange(40) < 30, 1.0, -1.0)  # the last 10 names hedge
+    hist = pd.DataFrame(np.outer(factor, load) + rng.normal(0, 0.01, (len(MONTHS), 40)),
+                        index=MONTHS, columns=range(10001, 10041))
+    port = build_portfolio_series(preds, method="equal_weight", K=10, returns_history=hist)
+    last = sorted(port["holdings"])[-1]
+    held = port["holdings"][last]
+    rc = risk_contribution(held["weight"].to_numpy(),
+                           holdings_cov(held["permno"].to_numpy(), hist, last))
+    assert (rc < 0).any(), "fixture must hold a hedge"
+
+    at = _page5(preds, hist)
+    assert not at.exception, at.exception
+    chart = _risk_values(at, "Risk Contribution — equal_weight")
+    assert chart["type"] == "bar" and chart["orientation"] == "h"
+    np.testing.assert_allclose(np.sort(_numbers(chart["x"])), np.sort(rc.to_numpy()))
+
+
+def test_sortino_with_no_losing_month_shows_a_dash():
+    """Sortino divides by the downside deviation, which is 0 when no month
+    loses. The card must say so, not show nan."""
+    rets = pd.Series(np.random.default_rng(1).uniform(0.001, 0.03, len(MONTHS)), index=MONTHS)
+    at = AppTest.from_file(str(VIEWS / "7_VaR_Tail_Risk.py"), default_timeout=120)
+    at.session_state["backtest_result"] = {"monthly_returns": rets, "holdings": {}}
+    at.session_state["pinned_configs"] = []
+    at.run()
+    assert not at.exception, at.exception
+    card = next(m.value for m in at.markdown if "Sortino Ratio" in m.value)
+    assert "nan" not in card
+    assert "—" in card and "no losing month" in card

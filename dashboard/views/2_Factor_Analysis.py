@@ -65,9 +65,11 @@ with st.container(key="gr-panel-controls"):
 theory_section("CAPM and Factor Models", "capm_and_factors")
 
 # --- Compute stock excess returns ---
-stock_data = df[df["permno"] == selected_permno][["ym", "y_raw"]].dropna()
+# ret_1 under label m is the return over month m, as are the factors under m.
+# y_raw is the forward return (over m+1), so it would not match the factors.
+stock_data = df[df["permno"] == selected_permno][["ym", "ret_1"]].dropna()
 stock_data = stock_data.set_index("ym").sort_index()
-stock_returns = stock_data["y_raw"]
+stock_returns = stock_data["ret_1"]
 
 if ff5 is not None:
     rf = ff5["RF"] if "RF" in ff5.columns else pd.Series(0, index=ff5.index)

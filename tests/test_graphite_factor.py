@@ -2,6 +2,7 @@
 
 from pathlib import Path
 
+import numpy as np
 import pytest
 from streamlit.testing.v1 import AppTest
 
@@ -14,6 +15,8 @@ NAVY_PRIMARY_RGB = "79,195,232"
 
 
 def _page(sample_panel, ff5):
+    if "ret_1" not in sample_panel.columns:  # the real dataset always has it
+        sample_panel = sample_panel.assign(ret_1=sample_panel["y_raw"])
     at = AppTest.from_file(PAGE, default_timeout=60)
     at.session_state["df"] = sample_panel
     at.session_state["market_monthly"] = compute_market_monthly(sample_panel)
@@ -57,3 +60,16 @@ def test_stock_list_follows_the_sector_filter(sample_panel):
     stock = next(s for s in at.selectbox if s.label == "Stock (permno)")
     tech = sample_panel.loc[sample_panel["sector"] == "Tech", "permno"].unique()
     assert sorted(int(o) for o in stock.options) == sorted(tech)
+
+
+def test_regression_uses_the_return_of_the_same_month(sample_panel, sample_ff5):
+    """y_raw under label m is the return over m+1, but the factors under m are
+    over m. The page must regress ret_1 (the return over m) on them."""
+    mkt = (sample_ff5["Mkt-RF"] + sample_ff5["RF"]).rename("mkt")
+    panel = sample_panel.join(mkt, on="ym")
+    panel["ret_1"] = np.where(panel["permno"] == 10001, panel["mkt"], panel["y_raw"])
+    at = _page(panel.drop(columns="mkt"), sample_ff5)
+
+    assert not at.exception, at.exception
+    r2 = next(m.value for m in at.markdown if "R²" in m.value and "Adj" not in m.value)
+    assert "1.0000" in r2, r2

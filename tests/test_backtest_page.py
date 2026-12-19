@@ -118,3 +118,22 @@ def test_drawdown_trough_counts_loss_from_start_value():
 
     assert not at.exception, at.exception
     assert f"trough {MONTHS[0]}" in " ".join(m.value for m in at.markdown)
+
+
+def test_spy_benchmark_covers_the_month_the_strategy_earned():
+    """Strategy label m is earned over m+1; spy_ret label m is over m. A book that
+    is exactly SPY must show zero excess return against SPY."""
+    rng = np.random.default_rng(1)
+    spy = pd.Series(rng.normal(0.01, 0.04, len(MONTHS) + 1), index=MONTHS + ["2020-01"])
+    gross = pd.Series(spy.to_numpy()[1:], index=MONTHS)  # formation m earns SPY of m+1
+    at = AppTest.from_file(PAGE, default_timeout=120)
+    at.session_state["backtest_result"] = _result(gross, 0.0)
+    at.session_state["backtest_params"] = {"model_name": "HGB", "K": 10}
+    at.session_state["pinned_configs"] = []
+    at.session_state["market_monthly"] = pd.DataFrame({"spy_ret": spy})
+    at.run()
+
+    assert not at.exception, at.exception
+    kpis = next(m.value for m in at.markdown if "Excess / yr" in m.value)
+    excess = kpis.split("Excess / yr")[1][:300]
+    assert "+0.0%" in excess, excess

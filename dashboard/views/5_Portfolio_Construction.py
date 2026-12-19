@@ -173,7 +173,8 @@ with tab_holdings:
         held = holdings[sel_month].copy()
         held["ticker"] = held["permno"].map(tk_map).fillna(held["permno"].astype(str))
         if "weight" in held.columns and "y_raw" in held.columns:
-            # This month's contribution to the portfolio return: weight x return.
+            # Contribution to the portfolio return: weight x return. The book is
+            # formed at the end of sel_month and y_raw is earned over the next month.
             held["contribution"] = held["weight"] * held["y_raw"]
 
         display_cols = []
@@ -190,7 +191,9 @@ with tab_holdings:
             show["weight"] = (show["weight"] * 100).round(2).astype(str) + "%"
         if "contribution" in show.columns:
             show["contribution"] = (show["contribution"] * 100).round(2).astype(str) + "%"
-        st.markdown(f"**{sel_month}** ({len(held)} positions)")
+        earned = (pd.Period(sel_month, freq="M") + 1).strftime("%Y-%m")
+        st.markdown(f"**{sel_month}** ({len(held)} positions) — formed at the end of "
+                    f"{sel_month}; y_raw and contribution are earned over {earned}")
         st.dataframe(show.reset_index(drop=True), width="stretch")
 
         # --- Selection history across the full backtest ---
@@ -455,13 +458,14 @@ with tab_compare:
         for m_name, port in method_results.items():
             # Gross series, as in the Costs tab: monthly_returns is already net
             # of cost_bps, and Cost_SR is subtracted below.
-            p = compute_performance_metrics(port["monthly_returns_gross"])
+            p = {f"Gross {k}": v for k, v in
+                 compute_performance_metrics(port["monthly_returns_gross"]).items()}
             p["Strategy"] = m_name
             p["Mean Turnover"] = port["turnover"].dropna().mean()
             ann_vol_m = port["monthly_returns_gross"].std() * np.sqrt(12)
             tc_m = transaction_cost_drag(port["turnover"], cost_bps_cmp, ann_vol_m)
             p["TC Drag"] = tc_m["TC_annual"]
-            p["Net SR"] = p["SR"] - tc_m["Cost_SR"]
+            p["Net SR"] = p["Gross SR"] - tc_m["Cost_SR"]
             comp.append(p)
         comparison_table(comp)
     else:

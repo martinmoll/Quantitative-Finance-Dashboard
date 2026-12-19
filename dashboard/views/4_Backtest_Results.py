@@ -8,7 +8,7 @@ import pandas as pd
 import numpy as np
 from core.diagnostics import (
     compute_performance_metrics, compute_ic_stats, fundamental_law, feature_ic,
-    compute_r2_oos, bootstrap_sharpe_ci, bootstrap_alpha_ci, multiple_testing_hurdle,
+    compute_r2_oos, bootstrap_sharpe_ci, bootstrap_alpha_ci, multiple_testing_hurdle, realized_returns,
     probabilistic_sharpe_ratio, deflated_sharpe_ratio,
     probability_of_backtest_overfitting, survivorship_premium,
     return_by_vol_decile, effective_bets, trial_sharpes, drawdown_series,
@@ -432,7 +432,9 @@ with main_col:
 
         spy = None
         if market is not None:
-            spy = market.loc[market.index >= display_start, "spy_ret"]
+            # rets[m] is earned over month m+1; spy_ret[m] is over month m. Take
+            # SPY of the month earned and keep the formation label, as for rets.
+            spy = market["spy_ret"].reindex(realized_returns(rets).index).set_axis(rets.index).dropna()
             if fx_ret is not None:
                 spy = to_nok_unhedged(spy, fx_ret)
         bench = compute_performance_metrics(spy) if spy is not None else None

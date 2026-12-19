@@ -370,17 +370,30 @@ def build_portfolio_series(
     holdings: dict[str, pd.DataFrame] = {}
     ic_vals: dict[str, float] = {}
     turnover_vals: dict[str, float] = {}
+    cash_vals: dict[str, bool] = {}
     prev_weights: pd.Series | None = None
 
     for m in months:
         # Cap first, so the breadth check below sees the tradable universe.
         df_m = _apply_ivol_cap(predictions[m], max_ivol_xs)
+        # The live (last) month has no y_raw yet. Its book and trade are real,
+        # but its return is unknown, so it stays out of the return series.
+        realized = df_m[EVAL_TARGET].notna().any()
         # Row-count floor only. The sector cap does not shrink the universe, so
         # it does not belong here; its feasibility question (n_sectors * cap >= K)
         # is answered in _select by letting the book come up short.
         min_required = K + K_short if strategy_type == "long_short" else 2 * K
         if len(df_m) < min_required:
-            prev_weights = None
+            # Too few names: the book is cash, as in a regime-filter month. Only
+            # the exit from last month's book is traded; the next book is bought
+            # from cash.
+            traded = 0.5 * prev_weights.abs().sum() if prev_weights is not None else 0.0
+            turnover_vals[m] = traded
+            if realized:
+                gross_returns[m] = 0.0
+                monthly_returns[m] = -traded * cost_bps / 10_000 * 2
+            cash_vals[m] = True
+            prev_weights = pd.Series(dtype=float)
             continue
 
         valid = df_m[["pred", EVAL_TARGET]].dropna()
@@ -436,13 +449,15 @@ def build_portfolio_series(
         held_weights = held.set_index("permno")["weight"]
         curr_weights.loc[held_weights.index] = held_weights.values
 
+        cash_vals[m] = False
         if regime_on is not None and m in regime_on.index and not regime_on[m]:
             # Filter off: the book is cash. Only the exit from last month's
             # book is traded, and the next month on buys the book from cash.
             port_ret = 0.0
             curr_weights = curr_weights * 0.0
+            cash_vals[m] = True
 
-        # From cash (the first month, or after a skipped month) the previous
+        # From cash (the first month, or after a cash month) the previous
         # book is all zeros, so the build is charged by the same rule.
         if prev_weights is None:
             prev_weights = pd.Series(dtype=float)
@@ -451,8 +466,9 @@ def build_portfolio_series(
         turnover_vals[m] = traded
 
         # Turnover is 0.5*sum|dw|, so doubling recovers the notional traded.
-        gross_returns[m] = port_ret
-        monthly_returns[m] = port_ret - traded * cost_bps / 10_000 * 2
+        if realized:
+            gross_returns[m] = port_ret
+            monthly_returns[m] = port_ret - traded * cost_bps / 10_000 * 2
 
         prev_weights = curr_weights
 
@@ -462,6 +478,8 @@ def build_portfolio_series(
         "holdings": holdings,
         "ic": pd.Series(ic_vals).sort_index(),
         "turnover": pd.Series(turnover_vals).sort_index(),
+        # True where the book is cash: regime filter off, or too few names.
+        "cash": pd.Series(cash_vals, dtype=bool).sort_index(),
         "cost_bps": cost_bps,
     }
 

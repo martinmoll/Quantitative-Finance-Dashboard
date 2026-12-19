@@ -6,6 +6,18 @@ import pandas as pd
 from scipy.stats import spearmanr, ks_2samp, norm, skew, kurtosis
 
 
+def realized_returns(returns: pd.Series) -> pd.Series:
+    """Relabel strategy returns from the formation month to the month earned.
+
+    A strategy return under label m is the return over month m+1, because
+    y_raw is the forward return. FF5 factors, RF, SPY and USDNOK under label m
+    are returns over month m. Use this before you join a strategy series with
+    same-month data, so that both sides cover the same month.
+    """
+    idx = (pd.PeriodIndex(returns.index, freq="M") + 1).strftime("%Y-%m")
+    return pd.Series(returns.to_numpy(), index=idx, name=returns.name)
+
+
 def drawdown_series(returns: pd.Series) -> pd.Series:
     """Drawdown of each month from the running peak of wealth.
 
@@ -375,6 +387,7 @@ def bootstrap_alpha_ci(
     """
     from core.risk import _ff5_available
     available = _ff5_available(ff5_factors)
+    portfolio_returns = realized_returns(portfolio_returns)
     common = portfolio_returns.dropna().index.intersection(ff5_factors.dropna().index)
     if len(common) < 12:
         return {"point": np.nan, "lo": np.nan, "hi": np.nan, "ci": ci}
@@ -577,7 +590,8 @@ def survivorship_premium(
     training data.
     """
     df = panel if start is None else panel[panel["ym"] >= start]
-    uni = df.groupby("ym")["y_raw"].mean().dropna()
+    # y_raw under label m is the return over m+1; spy_ret under m is over m.
+    uni = realized_returns(df.groupby("ym")["y_raw"].mean().dropna())
     if len(uni) < 12 or "spy_ret" not in df.columns:
         return {}
     bench = df.groupby("ym")["spy_ret"].first().reindex(uni.index).dropna()

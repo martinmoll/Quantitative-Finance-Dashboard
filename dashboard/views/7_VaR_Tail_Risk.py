@@ -88,7 +88,11 @@ def _pct(x):
     return f"{x:.2%}" if pd.notna(x) else "—"
 
 
-# monte_carlo_var gives NaN below 24 months, and a NaN CVaR when the t fit has df <= 2.
+def _num(x):
+    return f"{x:.2f}" if pd.notna(x) else "—"
+
+
+# monte_carlo_var gives NaN below 24 months, and when the t fit has df <= 2.
 mc_var, mc_cvar = var_summary.loc["Monte Carlo", "VaR"], var_summary.loc["Monte Carlo", "CVaR"]
 mc_why = "&lt; 24 months" if len(rets) < 24 else "t fit too heavy-tailed (df ≤ 2)"
 
@@ -301,8 +305,8 @@ with tab_tail:
          "delta": f"p={jb_p:.4f} {'(reject normality)' if jb_p < 0.05 else '(normal)'}",
          "delta_color": C["negative"] if jb_p < 0.05 else C["positive"],
          "accent": jb_accent, "variant": "bar"},
-        {"label": "Sortino Ratio", "value": f"{sortino:.2f}",
-         "delta": "Return per unit downside risk",
+        {"label": "Sortino Ratio", "value": _num(sortino),
+         "delta": "Return per unit downside risk" if pd.notna(sortino) else "no losing month",
          "delta_color": C["text_secondary"],
          "accent": C["positive"] if sortino > 1 else C["primary"], "variant": "bar"},
     ])
