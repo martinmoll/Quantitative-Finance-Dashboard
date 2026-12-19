@@ -3,21 +3,8 @@
 import plotly.graph_objects as go
 import pandas as pd
 import numpy as np
-from components.theme import COLORS, PIN_COLORS, palette, base_layout as _base_layout
+from components.theme import PIN_COLORS, palette, base_layout as _base_layout
 from components.metrics import _hex_to_rgb
-
-# Navy only. Pages that import STYLE today keep it until their ticket. The
-# builders below read palette() at call time instead.
-STYLE = {
-    "bg": COLORS["canvas"],
-    "positive": COLORS["positive"],
-    "negative": COLORS["negative"],
-    "warning": COLORS["warning"],
-    "text": COLORS["text"],
-    "muted": COLORS["text_secondary"],
-    "accent": COLORS["primary"],
-    "template": "alpha",
-}
 
 
 def cumulative_wealth_chart(
@@ -174,13 +161,10 @@ def correlation_heatmap(corr_matrix: pd.DataFrame) -> go.Figure:
         texttemplate="%{text:.2f}",
         textfont=dict(size=8),
     ))
-    if _base_layout()["template"] == "graphite":
-        # Spec Q7: shorter charts. Automargin keeps long feature names visible.
-        fig.update_layout(**_base_layout(title="Spearman Correlation Matrix", height=450))
-        fig.update_xaxes(automargin=True)
-        fig.update_yaxes(automargin=True)
-    else:
-        fig.update_layout(**_base_layout(title="Spearman Correlation Matrix", height=600))
+    # Spec Q7: shorter charts. Automargin keeps long feature names visible.
+    fig.update_layout(**_base_layout(title="Spearman Correlation Matrix", height=450))
+    fig.update_xaxes(automargin=True)
+    fig.update_yaxes(automargin=True)
     return fig
 
 

@@ -62,7 +62,7 @@ def test_page_runs_on_graphite_with_no_navy_and_no_sidebar():
     at = _page()
 
     assert not at.exception, at.exception
-    assert at.session_state["_page_theme"] == "graphite"
+    assert any("background-color: #121417" in m.value for m in at.markdown)  # Graphite CSS is injected
     assert len(at.get("plotly_chart")) == 3
     out = _output(at).upper()
     for hex_ in NAVY_HEX:

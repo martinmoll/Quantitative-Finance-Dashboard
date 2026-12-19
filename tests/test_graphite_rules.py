@@ -30,7 +30,7 @@ def test_page_is_graphite(make):
     at = make()
 
     assert not at.exception, at.exception
-    assert at.session_state["_page_theme"] == "graphite"
+    assert any("background-color: #121417" in m.value for m in at.markdown)  # Graphite CSS is injected
     html = " ".join(m.value for m in at.markdown).upper()
     assert not [h for h in OLD_HEX if h in html]
     assert len(at.sidebar.children) == 0

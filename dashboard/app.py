@@ -98,8 +98,4 @@ st.session_state.setdefault("portfolio_weights", None)
 
 finish_shell(shell, bar, df, pg.title)
 
-# Each page sets the flag with its inject function. Reset it, so a page that
-# draws a shared component before its inject call gets the navy default, not
-# the theme of the page before.
-st.session_state["_page_theme"] = "navy"
 pg.run()

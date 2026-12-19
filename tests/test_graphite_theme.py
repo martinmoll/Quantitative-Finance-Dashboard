@@ -6,7 +6,6 @@ import plotly.io as pio
 import pytest
 
 from components import theme
-from components.theme import COLORS
 
 
 def _luminance(hex_color):
@@ -77,8 +76,9 @@ def test_primary_button_text_meets_wcag_aa():
     assert _contrast(g["canvas"], g["accent"]) >= 4.5
 
 
-def test_alpha_template_unchanged():
-    assert pio.templates["alpha"].layout.paper_bgcolor == COLORS["canvas"]
+@pytest.mark.parametrize("name", ["alpha", "ledger"])
+def test_old_templates_are_not_registered(name):
+    assert name not in pio.templates
 
 
 def _graphite_css(monkeypatch):

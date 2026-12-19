@@ -12,13 +12,8 @@ from components.theme import FONT_MONO, FONT_SANS, palette
 # metric_card — replaces st.metric rows with sentiment-colored HTML cards
 # ---------------------------------------------------------------------------
 
-_CARD_BASE = (
-    "background:{bg};border:1px solid {border};border-radius:10px;"
-    "padding:13px 16px;min-height:90px;position:relative;"
-)
-
 # Graphite (spec Q7): 2px corners, a smaller figure and a lower card.
-_CARD_BASE_GRAPHITE = (
+_CARD_BASE = (
     "background:{bg};border:1px solid {border};border-radius:2px;"
     "padding:8px 10px;min-height:64px;position:relative;"
 )
@@ -62,12 +57,11 @@ def metric_card(
     variant: str = "bar",
 ):
     C = palette()
-    graphite = st.session_state.get("_page_theme") == "graphite"
     accent = accent or C["primary"]
     border = C["hairline"]
     bg = C["surface"]
 
-    style = (_CARD_BASE_GRAPHITE if graphite else _CARD_BASE).format(bg=bg, border=border)
+    style = _CARD_BASE.format(bg=bg, border=border)
     if variant == "bar":
         style += _CARD_BAR.format(accent=accent)
 
@@ -88,7 +82,7 @@ def metric_card(
         f'<div style="{style}">'
         f'{chip_html}'
         f'<p style="{_label_style(C)}">{label}</p>'
-        f'<p style="{_value_style(C, 18 if graphite else 24)}">{value}</p>'
+        f'<p style="{_value_style(C, 18)}">{value}</p>'
         f'{delta_html}'
         f'</div>'
     )

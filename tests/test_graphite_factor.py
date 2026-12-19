@@ -33,7 +33,7 @@ def test_page_runs_in_graphite_with_no_navy_and_no_sidebar(sample_panel, sample_
     at = _page(sample_panel, sample_ff5 if with_ff5 else None)
 
     assert not at.exception, at.exception
-    assert at.session_state["_page_theme"] == "graphite"
+    assert any("background-color: #121417" in m.value for m in at.markdown)  # Graphite CSS is injected
     assert len(at.sidebar.children) == 0
     out = _output(at)
     for navy in NAVY_HEX:

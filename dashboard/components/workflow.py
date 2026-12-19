@@ -4,13 +4,11 @@ from __future__ import annotations
 import streamlit as st
 from typing import Optional
 from components.theme import palette
-from components.metrics import _hex_to_rgb
 
 STAGES = [
     {
         "key": "data",
         "label": "Data",
-        "icon": "1",
         "description": "Load market data",
         "page": "pages/0_Data_Pipeline.py",
         "complete_check": lambda: st.session_state.get("df") is not None,
@@ -18,7 +16,6 @@ STAGES = [
     {
         "key": "explore",
         "label": "Explore",
-        "icon": "2",
         "description": "Explore data & factors",
         "page": "pages/1_Data_Explorer.py",
         "complete_check": lambda: st.session_state.get("df") is not None,
@@ -26,7 +23,6 @@ STAGES = [
     {
         "key": "model",
         "label": "Build",
-        "icon": "3",
         "description": "Configure & run backtest",
         "page": "pages/3_Alpha_Model_Lab.py",
         "complete_check": lambda: st.session_state.get("backtest_result") is not None,
@@ -34,7 +30,6 @@ STAGES = [
     {
         "key": "results",
         "label": "Results",
-        "icon": "4",
         "description": "Review backtest diagnostics",
         "page": "pages/4_Backtest_Results.py",
         "complete_check": lambda: st.session_state.get("backtest_result") is not None,
@@ -42,7 +37,6 @@ STAGES = [
     {
         "key": "portfolio",
         "label": "Portfolio",
-        "icon": "5",
         "description": "Construction & risk analysis",
         "page": "pages/5_Portfolio_Construction.py",
         "complete_check": lambda: (
@@ -53,7 +47,6 @@ STAGES = [
     {
         "key": "monitor",
         "label": "Monitor",
-        "icon": "6",
         "description": "OOD detection & tail risk",
         "page": "pages/6_Monitoring.py",
         "complete_check": lambda: st.session_state.get("backtest_result") is not None,
@@ -70,77 +63,6 @@ _REQUIRED_KEYS: dict[str, list[str]] = {
     "portfolio": ["backtest_result", "backtest_predictions"],
     "monitor": ["backtest_result"],
 }
-
-
-def render_workflow_status(current_stage: str) -> None:
-    """Render a refined horizontal workflow stepper."""
-    C = palette()
-    steps_html = []
-    for stage in STAGES:
-        is_complete = stage["complete_check"]()
-        is_current = stage["key"] == current_stage
-
-        if is_complete and not is_current:
-            circle = f"background:{C['positive']};color:{C['canvas']};"
-            label_style = f"color:{C['positive']};"
-            symbol = "&#10003;"
-        elif is_current:
-            circle = (
-                f"background:{C['primary']};color:#fff;"
-                f"box-shadow:0 0 0 4px rgba({_hex_to_rgb(C['primary'])},0.18);"
-            )
-            label_style = f"color:{C['primary']};font-weight:600;"
-            symbol = stage["icon"]
-        else:
-            circle = (
-                f"background:{C['raised']};color:{C['text_muted']};"
-                f"border:1px solid {C['hairline']};"
-            )
-            label_style = f"color:{C['text_muted']};"
-            symbol = stage["icon"]
-
-        steps_html.append(
-            f'<div style="text-align:center;flex:1;">'
-            f'<div style="width:30px;height:30px;border-radius:50%;{circle}'
-            f"display:inline-flex;align-items:center;justify-content:center;"
-            f'font-size:13px;font-weight:600;font-family:\'IBM Plex Sans\',sans-serif;">'
-            f'{symbol}</div>'
-            f'<div style="font-size:11px;margin-top:4px;{label_style}'
-            f"font-family:'IBM Plex Sans',sans-serif;\">"
-            f"{stage['label']}</div></div>"
-        )
-
-    connectors = []
-    for i in range(len(STAGES) - 1):
-        done_cur = STAGES[i]["complete_check"]()
-        done_next = STAGES[i + 1]["complete_check"]()
-        is_next_current = STAGES[i + 1]["key"] == current_stage
-
-        if done_cur and (done_next or is_next_current):
-            if is_next_current and not done_next:
-                bg = f"linear-gradient(90deg,{C['positive']},{C['primary']})"
-            else:
-                bg = C["positive"]
-        else:
-            bg = C["raised"]
-
-        connectors.append(
-            f'<div style="flex:0.5;height:2px;background:{bg};'
-            f'align-self:center;margin-top:-10px;border-radius:1px;"></div>'
-        )
-
-    interleaved = []
-    for i, step in enumerate(steps_html):
-        interleaved.append(step)
-        if i < len(connectors):
-            interleaved.append(connectors[i])
-
-    html = (
-        '<div style="display:flex;align-items:flex-start;'
-        'justify-content:space-between;padding:10px 0 14px;'
-        f'margin-bottom:8px;">{"".join(interleaved)}</div>'
-    )
-    st.markdown(html, unsafe_allow_html=True)
 
 
 def render_next_steps(

@@ -25,7 +25,7 @@ def test_page_runs_in_graphite(df):
     at.run()
 
     assert not at.exception, at.exception
-    assert at.session_state["_page_theme"] == "graphite"
+    assert any("background-color: #121417" in m.value for m in at.markdown)  # Graphite CSS is injected
     html = " ".join(m.value for m in at.markdown).upper()
     for hex_ in NAVY:
         assert hex_ not in html, hex_
