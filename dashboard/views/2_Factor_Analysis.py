@@ -1,4 +1,4 @@
-# dashboard/pages/2_Factor_Analysis.py
+# dashboard/views/2_Factor_Analysis.py
 """Page 2: Factor Analysis — CAPM and Fama-French regressions."""
 
 import streamlit as st
@@ -8,26 +8,33 @@ from core.factor_models import (
     run_regression, rolling_beta, bloomberg_shrink_beta,
     compute_vif, wald_test, hedge_ratio,
 )
-from components.metrics import regression_table, vif_table, metric_card, metric_card_row
-from components.charts import STYLE, rolling_metric_chart
+from components.metrics import regression_table, vif_table, metric_card, metric_card_row, _hex_to_rgb
+from components.charts import rolling_metric_chart
 from components.theory import theory_section
 from components.interpretations import (
     render_interpretation, interpret_r_squared, interpret_vif,
 )
-from components.workflow import render_workflow_status, render_next_steps
-from components.theme import inject_theme, COLORS, FONT_SANS
+from components.workflow import render_next_steps
+from components.theme import inject_graphite_theme, GRAPHITE, FONT_MONO, FONT_SANS, base_layout
 import plotly.graph_objects as go
 
 st.set_page_config(page_title="Factor Analysis", layout="wide")
-inject_theme()
+inject_graphite_theme()
 
-C = COLORS
+G = GRAPHITE
 st.markdown(
-    f'<h1 style="font-family:{FONT_SANS};font-size:28px;font-weight:700;'
-    f'color:{C["text"]};margin:0;">Factor Analysis (CAPM & FF5)</h1>',
+    f'<p style="margin:0;line-height:1.5;"><span style="font-family:{FONT_MONO};font-size:12px;font-weight:600;'
+    f'color:{G["accent"]};margin-right:8px;">FACT</span>'
+    f'<span style="font-family:{FONT_SANS};font-size:16px;font-weight:600;'
+    f'color:{G["text"]};">Factor Analysis (CAPM & FF5)</span></p>',
     unsafe_allow_html=True,
 )
-render_workflow_status("explore")
+# Section headers: compact, as in a terminal (Q7).
+st.markdown(
+    '<style>[data-testid="stMain"] [data-testid="stHeading"] h2 { padding: 10px 0 0; }</style>',
+    unsafe_allow_html=True,
+)
+st.caption("CAPM and Fama-French regressions, rolling beta and the market-neutral hedge.")
 
 df = st.session_state.get("df")
 ff5 = st.session_state.get("ff5_factors")
@@ -37,24 +44,32 @@ if df is None:
     st.error("Dataset not loaded.")
     st.stop()
 
+# --- Stock Selector (control strip) ---
+with st.container(key="gr-panel-controls"):
+    st.markdown(
+        f'<p style="font-family:{FONT_MONO};font-size:12px;font-weight:600;'
+        f'color:{G["text_secondary"]};text-transform:uppercase;margin:0;">Stock Selection</p>',
+        unsafe_allow_html=True,
+    )
+    sector_col, stock_col = st.columns(2)
+    sectors = sorted(df["sector"].dropna().unique()) if "sector" in df.columns else []
+    selected_sector = sector_col.selectbox("Filter by Sector", ["All"] + sectors)
+
+    if selected_sector != "All":
+        filtered_permnos = df[df["sector"] == selected_sector]["permno"].unique()
+    else:
+        filtered_permnos = df["permno"].unique()
+
+    selected_permno = stock_col.selectbox("Stock (permno)", sorted(filtered_permnos))
+
 theory_section("CAPM and Factor Models", "capm_and_factors")
 
-# --- Stock Selector ---
-st.sidebar.header("Stock Selection")
-sectors = sorted(df["sector"].dropna().unique()) if "sector" in df.columns else []
-selected_sector = st.sidebar.selectbox("Filter by Sector", ["All"] + sectors)
-
-if selected_sector != "All":
-    filtered_permnos = df[df["sector"] == selected_sector]["permno"].unique()
-else:
-    filtered_permnos = df["permno"].unique()
-
-selected_permno = st.sidebar.selectbox("Stock (permno)", sorted(filtered_permnos))
-
 # --- Compute stock excess returns ---
-stock_data = df[df["permno"] == selected_permno][["ym", "y_raw"]].dropna()
+# ret_1 under label m is the return over month m, as are the factors under m.
+# y_raw is the forward return (over m+1), so it would not match the factors.
+stock_data = df[df["permno"] == selected_permno][["ym", "ret_1"]].dropna()
 stock_data = stock_data.set_index("ym").sort_index()
-stock_returns = stock_data["y_raw"]
+stock_returns = stock_data["ret_1"]
 
 if ff5 is not None:
     rf = ff5["RF"] if "RF" in ff5.columns else pd.Series(0, index=ff5.index)
@@ -101,24 +116,24 @@ if "Mkt-RF" in factors.columns and len(excess_returns) > window:
     ))
     fig.add_trace(go.Scatter(
         x=beta_df.index, y=beta_df["lower"].values, mode="lines",
-        line=dict(width=0), fill="tonexty", fillcolor="rgba(79,195,232,0.15)",
+        line=dict(width=0), fill="tonexty", fillcolor=f"rgba({_hex_to_rgb(G['info'])},0.15)",
         showlegend=False,
     ))
     fig.add_trace(go.Scatter(
         x=beta_df.index, y=beta_df["beta"].values, name="OLS Beta",
-        line=dict(color=C["primary"], width=2),
+        line=dict(color=G["info"], width=2),
     ))
     fig.add_trace(go.Scatter(
         x=beta_df.index, y=shrunk.values, name="Bloomberg Shrunk",
-        line=dict(color=C["warning"], width=2, dash="dash"),
+        line=dict(color=G["warning"], width=2, dash="dash"),
     ))
-    fig.add_hline(y=1.0, line_dash="dot", line_color=C["text_muted"])
-    fig.update_layout(
+    fig.add_hline(y=1.0, line_dash="dot", line_color=G["text_muted"])
+    fig.update_layout(**base_layout(
         title=f"Rolling {window}-Month Beta",
-        yaxis_title="Beta", template="alpha",
-        height=400, margin=dict(t=40, b=40),
-    )
-    st.plotly_chart(fig, use_container_width=True)
+        yaxis_title="Beta",
+        height=300, margin=dict(t=56, b=40),
+    ))
+    st.plotly_chart(fig, width="stretch", theme=None)
 
 # --- VIF Table ---
 if ff5 is not None and reg_type == "FF5":

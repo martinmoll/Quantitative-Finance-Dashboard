@@ -8,6 +8,8 @@ backtest can be restated in NOK — see dashboard/core/currency.py for the maths
 import pandas as pd
 import yfinance as yf
 
+from pipeline.features.price_features import complete_month_ends
+
 
 def fetch_usdnok_monthly(period: str = "max") -> pd.Series:
     """Monthly USDNOK return (decimal), indexed by 'YYYY-MM'.
@@ -23,7 +25,7 @@ def fetch_usdnok_monthly(period: str = "max") -> pd.Series:
         raise RuntimeError("USDNOK download failed for NOK=X")
     close = data["Close"]
     series = close.squeeze() if hasattr(close, "squeeze") else close
-    monthly = series.resample("ME").last()
+    monthly = complete_month_ends(series)
     fx_ret = monthly.pct_change()
     fx_ret.index = pd.DatetimeIndex(fx_ret.index).strftime("%Y-%m")
     return fx_ret.dropna()

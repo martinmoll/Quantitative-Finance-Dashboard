@@ -6,6 +6,51 @@ import pandas as pd
 from scipy.stats import spearmanr, ks_2samp, norm, skew, kurtosis
 
 
+def realized_returns(returns: pd.Series) -> pd.Series:
+    """Relabel strategy returns from the formation month to the month earned.
+
+    A strategy return under label m is the return over month m+1, because
+    y_raw is the forward return. FF5 factors, RF, SPY and USDNOK under label m
+    are returns over month m. Use this before you join a strategy series with
+    same-month data, so that both sides cover the same month.
+    """
+    idx = (pd.PeriodIndex(returns.index, freq="M") + 1).strftime("%Y-%m")
+    return pd.Series(returns.to_numpy(), index=idx, name=returns.name)
+
+
+def drawdown_series(returns: pd.Series) -> pd.Series:
+    """Drawdown of each month from the running peak of wealth.
+
+    The peak starts at the start value (wealth 1.0), so a loss in the first
+    months is a drawdown before the book makes a new high.
+    """
+    cum = (1 + returns).cumprod()
+    return cum / cum.cummax().clip(lower=1.0) - 1
+
+
+def sortino_ratio(returns: pd.Series) -> float:
+    """Annualised mean return per unit of annualised downside deviation.
+
+    Downside deviation is sqrt(mean(min(r, 0)^2)) over all months, with a
+    target of 0. It is NaN when no month has a loss.
+    """
+    r = returns.dropna()
+    downside = np.sqrt((np.minimum(r, 0) ** 2).mean()) * np.sqrt(12)
+    return float(r.mean() * 12 / downside) if downside > 0 else np.nan
+
+
+def effective_n(weights: pd.Series) -> float:
+    """Effective number of positions, 1 / sum(w^2), on weights scaled by sum|w|.
+
+    The scale by gross exposure makes the value correct for long-short books,
+    where the weights add to about 0. It is 0 when there is no exposure.
+    """
+    gross = weights.abs().sum()
+    if gross <= 0:
+        return 0
+    return float(1.0 / ((weights / gross) ** 2).sum())
+
+
 def compute_performance_metrics(returns: pd.Series) -> dict:
     s = returns.dropna()
     if len(s) == 0:
@@ -17,7 +62,7 @@ def compute_performance_metrics(returns: pd.Series) -> dict:
     sr = ann_ret / ann_vol if ann_vol > 0 else np.nan
 
     cum = (1 + s).cumprod()
-    mdd = (cum / cum.cummax() - 1).min()
+    mdd = drawdown_series(s).min()
     calmar = ann_ret / abs(mdd) if mdd != 0 else np.nan
     total_ret = cum.iloc[-1] - 1
 
@@ -342,6 +387,7 @@ def bootstrap_alpha_ci(
     """
     from core.risk import _ff5_available
     available = _ff5_available(ff5_factors)
+    portfolio_returns = realized_returns(portfolio_returns)
     common = portfolio_returns.dropna().index.intersection(ff5_factors.dropna().index)
     if len(common) < 12:
         return {"point": np.nan, "lo": np.nan, "hi": np.nan, "ci": ci}
@@ -544,7 +590,8 @@ def survivorship_premium(
     training data.
     """
     df = panel if start is None else panel[panel["ym"] >= start]
-    uni = df.groupby("ym")["y_raw"].mean().dropna()
+    # y_raw under label m is the return over m+1; spy_ret under m is over m.
+    uni = realized_returns(df.groupby("ym")["y_raw"].mean().dropna())
     if len(uni) < 12 or "spy_ret" not in df.columns:
         return {}
     bench = df.groupby("ym")["spy_ret"].first().reindex(uni.index).dropna()

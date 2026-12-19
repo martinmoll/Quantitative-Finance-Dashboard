@@ -196,8 +196,7 @@ def test_bootstrap_sharpe_ci_short_series():
 
 
 def test_bootstrap_alpha_ci(sample_returns, sample_ff5):
-    common = sample_returns.index.intersection(sample_ff5.index)
-    rets = sample_returns.loc[common]
+    rets = pd.Series(sample_returns.to_numpy(), index=sample_ff5.index[-len(sample_returns):])
     result = bootstrap_alpha_ci(rets, sample_ff5, n_boot=1000)
     assert "point" in result and "lo" in result and "hi" in result
     assert not np.isnan(result["point"])
@@ -232,7 +231,7 @@ def test_bootstrap_alpha_ci_widens_for_autocorrelated_residuals(sample_ff5):
     together (factors and returns), which removes only the autocorrelation."""
     ff5 = sample_ff5
     n = len(ff5)
-    y = 0.005 + ff5["RF"] + 1.0 * ff5["Mkt-RF"] + _ar1(n, 0.6, seed=0)
+    y = _formation(0.005 + ff5["RF"] + 1.0 * ff5["Mkt-RF"] + _ar1(n, 0.6, seed=0))
     perm = np.random.RandomState(99).permutation(n)
     ff5_sh = ff5.iloc[perm].set_axis(ff5.index)
     y_sh = y.iloc[perm].set_axis(y.index)
@@ -383,7 +382,8 @@ def test_survivorship_premium_measures_the_gap():
         for p in range(5):
             rows.append({"ym": m, "permno": p, "y_raw": 0.02, "spy_ret": 0.01})
     out = survivorship_premium(pd.DataFrame(rows))
-    assert out["n_months"] == 24
+    # The last month's y_raw is earned after the panel's last spy_ret.
+    assert out["n_months"] == 23
     np.testing.assert_almost_equal(out["panel_ann"], 0.24, decimal=6)
     np.testing.assert_almost_equal(out["bench_ann"], 0.12, decimal=6)
     np.testing.assert_almost_equal(out["gap_ann"], 0.12, decimal=6)
@@ -571,3 +571,101 @@ def test_effective_bets_survives_a_recent_listing():
     enb = effective_bets(_equal_weight_book(permnos, months[-1:]), hist)
     assert enb.notna().all(), "a recent listing blanked the reading"
     np.testing.assert_allclose(enb.values, 3.0, atol=1e-10)
+
+
+# --- drawdown from the start value -------------------------------------------
+# The running peak must start at the start value (wealth 1.0). A first-month
+# loss is a drawdown, even before the book makes a new high.
+
+def test_mdd_counts_loss_from_start_value():
+    rets = pd.Series([-0.10, 0.05], index=["2020-01", "2020-02"])
+    assert compute_performance_metrics(rets)["MDD"] == pytest.approx(-0.10)
+
+
+def test_mdd_counts_compound_loss_from_start_value():
+    rets = pd.Series([-0.20, -0.10, 0.50], index=["2020-01", "2020-02", "2020-03"])
+    assert compute_performance_metrics(rets)["MDD"] == pytest.approx(-0.28)
+
+
+def test_drawdown_series_starts_at_start_value():
+    from core.diagnostics import drawdown_series
+    rets = pd.Series([-0.10, 0.05, 0.10], index=["2020-01", "2020-02", "2020-03"])
+    dd = drawdown_series(rets)
+    assert list(dd.round(4)) == [-0.10, -0.055, 0.0]
+
+
+# --- Sortino uses downside deviation -----------------------------------------
+
+def test_sortino_uses_downside_deviation():
+    from core.diagnostics import sortino_ratio
+    rets = pd.Series([0.03, -0.02, 0.04, -0.02, 0.05, -0.02] * 4)
+    # downside = sqrt(mean(min(r,0)^2)) = sqrt(0.0002); 0.12 / (0.01414 * sqrt 12)
+    assert sortino_ratio(rets) == pytest.approx(2.449, abs=1e-3)
+
+
+def test_sortino_is_nan_without_losses():
+    from core.diagnostics import sortino_ratio
+    assert np.isnan(sortino_ratio(pd.Series([0.01, 0.02, 0.03])))
+
+
+# --- Effective N on long-short weights ---------------------------------------
+
+def test_effective_n_long_short_weights():
+    from core.diagnostics import effective_n
+    w = pd.Series([0.25, 0.25, -0.25, -0.25])
+    assert effective_n(w) == pytest.approx(4.0)
+
+
+def test_effective_n_long_only_weights():
+    from core.diagnostics import effective_n
+    assert effective_n(pd.Series([0.5, 0.5])) == pytest.approx(2.0)
+
+
+def test_effective_n_empty_or_zero_is_zero():
+    from core.diagnostics import effective_n
+    assert effective_n(pd.Series(dtype=float)) == 0
+    assert effective_n(pd.Series([0.0, 0.0])) == 0
+
+
+# ── Time alignment and risk-free rate ───────────────────────────────────
+
+def _formation(s):
+    """Relabel a same-month series to the formation month (one month back)."""
+    return s.set_axis((pd.PeriodIndex(s.index, freq="M") - 1).strftime("%Y-%m"))
+
+
+def test_realized_returns_relabels_to_the_month_earned():
+    from core.diagnostics import realized_returns
+    s = pd.Series([0.01, 0.02], index=["2020-11", "2020-12"])
+    out = realized_returns(s)
+    assert list(out.index) == ["2020-12", "2021-01"]
+    assert list(out.values) == [0.01, 0.02]
+
+
+def test_bootstrap_alpha_ci_of_the_market_book_is_zero(sample_ff5):
+    book = _formation(sample_ff5["Mkt-RF"] + sample_ff5["RF"])
+    res = bootstrap_alpha_ci(book, sample_ff5, n_boot=200)
+    assert abs(res["point"]) < 1e-10
+
+
+@pytest.mark.parametrize("with_rf", [True, False], ids=["ff5", "no_rf"])
+def test_alpha_kpi_and_ci_point_agree(sample_ff5, with_rf):
+    from core.risk import factor_alpha
+    ff5 = sample_ff5 if with_rf else sample_ff5.drop(columns="RF")
+    rng = np.random.RandomState(3)
+    rets = pd.Series(rng.randn(len(ff5)) * 0.04 + 0.01, index=ff5.index)
+    kpi = factor_alpha(rets, ff5)["annual_alpha"]
+    ci = bootstrap_alpha_ci(rets, ff5, n_boot=200)["point"]
+    np.testing.assert_allclose(kpi, ci, atol=1e-12)
+
+
+def test_survivorship_premium_compares_the_same_month():
+    """y_raw under label m is the return over m+1; spy_ret under m is over m.
+    A panel whose every name earns the next month's SPY has no gap."""
+    from core.diagnostics import survivorship_premium
+    months = [f"{y}-{m:02d}" for y in (2015, 2016) for m in range(1, 13)]
+    spy = pd.Series(np.random.RandomState(4).randn(len(months)) * 0.04, index=months)
+    rows = [{"ym": m, "permno": p, "y_raw": spy.shift(-1)[m], "spy_ret": spy[m]}
+            for m in months for p in range(5)]
+    out = survivorship_premium(pd.DataFrame(rows))
+    np.testing.assert_almost_equal(out["gap_ann"], 0.0, decimal=12)

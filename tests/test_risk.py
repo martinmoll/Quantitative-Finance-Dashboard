@@ -52,7 +52,8 @@ def test_rolling_factor_exposure(sample_ff5):
     )
     result = rolling_factor_exposure(port_returns, sample_ff5, window=24)
     assert "Mkt-RF" in result.columns
-    assert len(result) == len(sample_ff5)
+    # The last formation month is earned after the factor data ends.
+    assert len(result) == len(sample_ff5) - 1
 
 
 def test_compute_turnover():
@@ -116,14 +117,15 @@ def test_monte_carlo_var_simulates_fitted_student_t():
     assert mc["VaR"] > parametric_var(rets, confidence=0.99)["VaR"] + 0.02
 
 
-def test_monte_carlo_var_cvar_nan_with_infinite_tail_variance():
-    """One large outlier fits df ~ 1.38. For 1 < df <= 2 the mean exists but the
-    variance is infinite, so a simulated tail mean is mostly noise."""
+def test_monte_carlo_var_nan_with_infinite_tail_variance():
+    """One large outlier fits df ~ 1.38. For df <= 2 the variance is infinite:
+    the simulated tail mean is mostly noise, and the fit squeezes the scale so
+    the VaR reads far below the other methods. Both are NaN."""
     base = np.random.default_rng(0).normal(0.01, 0.01, 29)
     rets = pd.Series(np.r_[base, -0.6])
     result = monte_carlo_var(rets, confidence=0.95)
     assert np.isnan(result["CVaR"])
-    assert np.isfinite(result["VaR"])
+    assert np.isnan(result["VaR"])
 
 
 def test_monte_carlo_var_nan_below_24_months():
@@ -271,7 +273,8 @@ def test_factor_alpha_returns_dict(sample_ff5):
     assert "t_stat" in result
     assert "p_value" in result
     assert "r_squared" in result
-    assert result["n_months"] == len(sample_ff5)
+    # The last formation month is earned after the factor data ends.
+    assert result["n_months"] == len(sample_ff5) - 1
 
 
 def test_factor_alpha_insufficient_data(sample_ff5):
@@ -304,3 +307,33 @@ def test_capacity_curve_net_sharpe_decreases_with_aum():
     assert df["participation"].iloc[-1] > df["participation"].iloc[0]
     # at tiny AUM, net Sharpe is close to gross (0.20/0.15 ≈ 1.33)
     assert df["net_sr"].iloc[0] > 1.2
+
+
+# ── Time alignment and risk-free rate ───────────────────────────────────
+# A strategy return under label m is earned over month m+1 (y_raw is the
+# forward return). FF5 and RF under label m are returns over month m itself.
+# A book that holds exactly the market must therefore read as the market.
+
+def _formation(s):
+    """Relabel a same-month series to the formation month (one month back)."""
+    return s.set_axis((pd.PeriodIndex(s.index, freq="M") - 1).strftime("%Y-%m"))
+
+
+def test_market_book_has_no_alpha_and_unit_beta(sample_ff5):
+    book = _formation(sample_ff5["Mkt-RF"] + sample_ff5["RF"])
+    res = factor_alpha(book, sample_ff5)
+    assert abs(res["annual_alpha"]) < 1e-10
+    assert res["r_squared"] > 1 - 1e-10
+    exp = factor_exposure(book, sample_ff5)
+    np.testing.assert_allclose(exp["Mkt-RF"], 1.0, atol=1e-10)
+    np.testing.assert_allclose(exp.drop("Mkt-RF").to_numpy(), 0.0, atol=1e-10)
+    roll = rolling_factor_exposure(book, sample_ff5, window=24).dropna()
+    np.testing.assert_allclose(roll["Mkt-RF"].to_numpy(), 1.0, atol=1e-8)
+
+
+def test_market_book_without_rf_keeps_raw_returns(sample_ff5):
+    """Norway has CAPM factors and no RF column: the regression keeps raw returns."""
+    capm = sample_ff5[["Mkt-RF"]]
+    book = _formation(sample_ff5["Mkt-RF"] + 0.001)
+    res = factor_alpha(book, capm)
+    np.testing.assert_allclose(res["monthly_alpha"], 0.001, atol=1e-10)
