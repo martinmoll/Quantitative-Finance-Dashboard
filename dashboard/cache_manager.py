@@ -47,8 +47,12 @@ def prediction_key(model_type, model_params, retrain_every, feature_cols=None, w
         # Lasso predictions measured identical either way (a constant column
         # cannot split and gets a zero coefficient), but RandomForest samples
         # max_features and Fama-MacBeth inverts the design matrix, so those
-        # two do change.
-        'predictions_version': 3,
+        # two do change. v4: Fama-MacBeth gets the month of each row in the
+        # walk-forward (it predicted a constant 0 before), and auto-tune keeps
+        # the user's hyperparameters that are not on the grid. The entry is
+        # now the whole run (predictions, feature importance, train dates,
+        # tuned params), not the predictions alone.
+        'predictions_version': 4,
         'model_type': model_type,
         'model_params': model_params,
         'retrain_every': retrain_every,
@@ -70,7 +74,14 @@ def portfolio_key(pred_key, K, vol_tilt, regime_lookback, strategy_type="long_on
         # cannot express. v2: ERC/MVO now receive a real point-in-time
         # covariance (previously always the identity) and the ERC objective is
         # scaled so it actually optimizes. Entries cached before that are wrong.
-        'construction_version': 2,
+        # v3: inverse_vol uses exp(vol z-score), the short leg is weighted on
+        # -pred, a regime-off month holds cash, and a build from cash is charged
+        # 0.5 x gross exposure as turnover (it was charged 1.0).
+        # v4: a month with too few names holds cash like a regime-off month,
+        # and the result carries a "cash" flag per month.
+        # v5: the live month (no y_raw yet) is left out of the return series.
+        # v6: a regime-off (cash) month has no holdings entry.
+        'construction_version': 6,
         'pred_key': pred_key,
         'K': K,
         'vol_tilt': vol_tilt,

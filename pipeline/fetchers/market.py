@@ -13,6 +13,7 @@ import pandas as pd
 import yfinance as yf
 
 from pipeline.config import FACTORS_CACHE, ensure_cache_dirs
+from pipeline.features.price_features import complete_month_ends
 
 logger = logging.getLogger(__name__)
 
@@ -55,7 +56,7 @@ def build_capm_factors(
     Columns match the US factor frame: Mkt_RF, SMB, HML, RMW, CMA, Mom, rf_ff,
     spy_ret. Only the market and risk-free are populated; the style factors are NaN.
     """
-    monthly_close = market_daily.resample("ME").last()
+    monthly_close = complete_month_ends(market_daily)
     mkt_ret = monthly_close.pct_change()
     ym = pd.DatetimeIndex(mkt_ret.index).strftime("%Y-%m")
 

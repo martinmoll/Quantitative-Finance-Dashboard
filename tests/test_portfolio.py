@@ -229,7 +229,94 @@ def test_first_month_is_charged_a_full_build():
     )
     m0 = months[0]
     drag = out["monthly_returns_gross"][m0] - out["monthly_returns"][m0]
+    # From cash the long-only book buys sum|w| = 1, so one-way turnover is 0.5
+    # and the cost is 2 x 0.5 x 10 bps, the same rule as every other month.
+    np.testing.assert_almost_equal(out["turnover"][m0], 0.5)
+    np.testing.assert_almost_equal(drag, 0.5 * 10.0 / 10_000 * 2, decimal=10)
+
+
+def test_first_long_short_month_is_charged_both_legs():
+    months, permnos, preds = _series_inputs(n_months=1)
+    out = build_portfolio_series(
+        predictions=preds, method="equal_weight", K=10, strategy_type="long_short",
+        K_short=10, vol_tilt=0.0, regime_lookback=0, cost_bps=10.0,
+    )
+    m0 = months[0]
+    drag = out["monthly_returns_gross"][m0] - out["monthly_returns"][m0]
+    np.testing.assert_almost_equal(out["turnover"][m0], 1.0)
     np.testing.assert_almost_equal(drag, 1.0 * 10.0 / 10_000 * 2, decimal=10)
+
+
+def test_regime_filter_holds_cash_and_pays_only_exit_and_reentry():
+    # lookback 1: month m is on when SPY rose in month m-1.
+    # On: 01 02 | off: 03 04 | on: 05 06.
+    months, permnos, preds = _series_inputs()
+    spy = pd.Series([0.01, 0.01, -0.01, -0.01, 0.01, 0.01],
+                    index=["2014-12"] + months[:5])
+    out = build_portfolio_series(
+        predictions=preds, method="equal_weight", K=10, strategy_type="long_only",
+        K_short=10, vol_tilt=0.0, regime_lookback=1,
+        market_monthly=pd.DataFrame({"spy_ret": spy}), cost_bps=10.0,
+    )
+    gross, net, to = out["monthly_returns_gross"], out["monthly_returns"], out["turnover"]
+    # Exit to cash: sell the whole book once.
+    np.testing.assert_almost_equal(to["2015-03"], 0.5)
+    assert gross["2015-03"] == 0.0
+    np.testing.assert_almost_equal(net["2015-03"], -0.0010, decimal=10)
+    # Stay in cash: no trade, no cost.
+    assert to["2015-04"] == 0.0
+    assert net["2015-04"] == 0.0
+    # Re-enter from cash: buy the whole book once.
+    np.testing.assert_almost_equal(to["2015-05"], 0.5)
+    np.testing.assert_almost_equal(gross["2015-05"] - net["2015-05"], 0.0010, decimal=10)
+    pd.testing.assert_series_equal(net_returns_at_cost(gross, to, 10.0), net)
+    assert out["cash"].loc[months].tolist() == [False, False, True, True, False, False]
+    # A cash month holds no book, so it has no holdings entry.
+    assert sorted(out["holdings"]) == ["2015-01", "2015-02", "2015-05", "2015-06"]
+
+
+def test_too_few_names_holds_cash_and_pays_only_exit_and_reentry():
+    """A month with too few names is a cash month, like a regime-filter month:
+    sell the book once, earn nothing, then buy it back from cash."""
+    months, permnos, preds = _series_inputs()
+    preds["2015-03"] = preds["2015-03"].head(5)  # below 2 * K
+    preds["2015-04"] = preds["2015-04"].head(5)
+    out = build_portfolio_series(
+        predictions=preds, method="equal_weight", K=10, strategy_type="long_only",
+        K_short=10, vol_tilt=0.0, regime_lookback=0, cost_bps=10.0,
+    )
+    gross, net, to = out["monthly_returns_gross"], out["monthly_returns"], out["turnover"]
+    # Exit to cash: sell the whole book once.
+    np.testing.assert_almost_equal(to["2015-03"], 0.5)
+    assert gross["2015-03"] == 0.0
+    np.testing.assert_almost_equal(net["2015-03"], -0.0010, decimal=10)
+    # Stay in cash: no trade, no cost.
+    assert to["2015-04"] == 0.0
+    assert net["2015-04"] == 0.0
+    # Re-enter from cash: buy the whole book once.
+    np.testing.assert_almost_equal(to["2015-05"], 0.5)
+    np.testing.assert_almost_equal(gross["2015-05"] - net["2015-05"], 0.0010, decimal=10)
+    pd.testing.assert_series_equal(net_returns_at_cost(gross, to, 10.0), net)
+    assert out["cash"].loc[months].tolist() == [False, False, True, True, False, False]
+
+
+
+def test_live_month_with_no_realized_return_is_left_out_of_the_returns():
+    """The last formation month has no y_raw yet. Its book is real, but its
+    return is unknown, so it must not enter the series as 0% less cost."""
+    months, permnos, preds = _series_inputs()
+    live = months[-1]
+    preds[live] = preds[live].assign(y_raw=np.nan)
+    out = build_portfolio_series(
+        predictions=preds, method="equal_weight", K=10, strategy_type="long_only",
+        K_short=10, vol_tilt=0.0, regime_lookback=0, cost_bps=10.0,
+    )
+    assert live not in out["monthly_returns"].index
+    assert live not in out["monthly_returns_gross"].index
+    assert list(out["monthly_returns"].index) == months[:-1]
+    # The current book is still shown and its trade is still recorded.
+    assert len(out["holdings"][live]) == 10
+    assert live in out["turnover"].index
 
 
 # --- idiosyncratic volatility cap ------------------------------------------
@@ -558,8 +645,8 @@ def test_net_returns_at_cost_reproduces_series(sample_predictions):
 
 
 def test_net_returns_at_cost_after_skipped_month_and_slice(sample_predictions):
-    """A month too thin to trade resets the book. The next month has NaN turnover
-    and is charged as a full build. A display slice that starts on that month,
+    """A month too thin to trade puts the book in cash. The next month builds the
+    book from cash and is charged for that build. A display slice that starts on that month,
     or on an ordinary month, must still match the stored net series."""
     preds = dict(sample_predictions)
     preds["2015-05"] = preds["2015-05"].head(5)  # below 2 * K, so skipped
@@ -569,9 +656,98 @@ def test_net_returns_at_cost_after_skipped_month_and_slice(sample_predictions):
         regime_lookback=0, cost_bps=25.0,
     )
     gross, turnover, net = out["monthly_returns_gross"], out["turnover"], out["monthly_returns"]
-    assert "2015-05" not in gross.index
-    assert np.isnan(turnover["2015-06"])
+    assert gross["2015-05"] == 0.0
+    np.testing.assert_almost_equal(turnover["2015-06"], 0.5)
     for start in ("2015-03", "2015-06", "2015-07"):
         g = gross[gross.index >= start]
         t = turnover[turnover.index >= start]
         pd.testing.assert_series_equal(net_returns_at_cost(g, t, 25.0), net[net.index >= start])
+
+
+# --- inverse_vol on a z-score --------------------------------------------------
+# vol_12m_xs is a cross-sectional z-score, so it is negative for half the names.
+# 1 / max(z, 0.01) gave every below-average-vol name the same top weight and
+# crushed the rest. The weights must fall as volatility rises, and stay positive.
+
+def test_inverse_vol_falls_with_vol_z_score():
+    df = pd.DataFrame({
+        "permno": [1, 2, 3, 4], "pred": [0.4, 0.3, 0.2, 0.1],
+        "y_raw": 0.0, "vol_12m_xs": [-1.5, -0.2, 0.5, 2.0],
+    })
+    w = construct_portfolio(df, method="inverse_vol", K=4, strategy_type="long_only",
+                            K_short=4, vol_tilt=0.0)["weight"].to_numpy()
+    expected = np.exp(-df["vol_12m_xs"].to_numpy())
+    np.testing.assert_allclose(w, expected / expected.sum())
+
+
+# --- short leg ranked the right way -------------------------------------------
+# The short leg was weighted on pred itself, so score_weight and mvo gave the
+# most negative prediction — the strongest short — the smallest weight.
+
+def _short_leg(method, K_short=10, **kw):
+    df = _make_month_df()
+    out = construct_portfolio(df, method=method, K=10, strategy_type="long_short",
+                              K_short=K_short, vol_tilt=0.0, **kw)
+    return out[out["side"] == "short"].sort_values("pred")
+
+
+def test_score_weight_shorts_the_most_negative_prediction_hardest():
+    short = _short_leg("score_weight")
+    assert short["weight"].iloc[0] == short["weight"].min()
+    assert short["weight"].iloc[0] < -0.01
+    np.testing.assert_almost_equal(short["weight"].sum(), -1.0)
+
+
+def test_mvo_shorts_the_most_negative_prediction_hardest():
+    short = _short_leg("mvo")
+    assert short["weight"].iloc[0] <= short["weight"].iloc[-1]
+    assert short["weight"].iloc[0] < -0.05
+
+
+def test_short_leg_keeps_the_original_pred():
+    df = _make_month_df()
+    short = _short_leg("score_weight")
+    assert set(short["pred"]) <= set(df["pred"])
+    assert (short["pred"] < 0).all()
+
+
+def test_long_short_mvo_with_uneven_legs_and_turnover_penalty(sample_predictions):
+    # The turnover reference was built for the long leg only (length K) and also
+    # passed to the short leg (length K_short): a broadcast ValueError.
+    out = build_portfolio_series(
+        sample_predictions, method="mvo", K=10, strategy_type="long_short",
+        K_short=12, tc_bps=10.0, regime_lookback=0,
+    )
+    assert len(out["monthly_returns"]) == 12
+
+
+# --- covariance for the risk displays ------------------------------------------
+# Component VaR (page 7) and Risk Contribution (page 5) used np.eye(n) * 0.01,
+# so every contribution was just w_i^2. They must use the covariance of the held
+# names from the returns known at the holdings month, and nothing later.
+
+def _two_vol_history():
+    months = [f"{2010 + i // 12}-{i % 12 + 1:02d}" for i in range(72)]
+    s1 = np.tile([1.0, -1.0], 36)
+    s2 = np.tile([1.0, 1.0, -1.0, -1.0], 18)  # orthogonal to s1
+    hist = pd.DataFrame({1: 0.10 * s1, 2: 0.02 * s2}, index=months)
+    return months, hist
+
+
+def test_holdings_cov_gives_component_var_from_real_vols():
+    from core.portfolio import holdings_cov
+    from core.risk import component_var
+    months, hist = _two_vol_history()
+    m = months[59]
+    hist.loc[hist.index > m] = [5.0, -5.0]  # future returns: must be ignored
+    cov = holdings_cov([1, 2], hist, m)
+    comp = component_var(np.array([0.5, 0.5]), cov, 0.95)
+    np.testing.assert_allclose(comp.to_numpy(), [0.081, 0.003], atol=0.002)
+
+
+def test_holdings_cov_uses_the_last_60_months_up_to_the_holdings_month():
+    from core.portfolio import holdings_cov
+    months, hist = _two_vol_history()
+    hist.iloc[:12] = [9.0, 9.0]  # older than the 60-month window
+    cov = holdings_cov([1, 2], hist, months[71])
+    np.testing.assert_allclose(cov, hist.iloc[12:].cov().to_numpy())

@@ -1,4 +1,4 @@
-# dashboard/pages/7_VaR_Tail_Risk.py
+# dashboard/views/7_VaR_Tail_Risk.py
 """Page 7: Value at Risk & Tail Risk Analysis — tabbed layout."""
 
 import streamlit as st
@@ -10,18 +10,19 @@ from core.risk import (
     compute_all_var, parametric_var, historical_var, monte_carlo_var,
     cornish_fisher_var, component_var, rolling_var, var_backtest,
 )
-from components.charts import STYLE
+from core.portfolio import holdings_cov
+from core.diagnostics import sortino_ratio
 from components.metrics import metric_card, metric_card_row, banner
 from components.theory import theory_section
 from components.interpretations import (
     render_interpretation, interpret_var_comparison, interpret_kupiec,
     interpret_skewness_kurtosis,
 )
-from components.workflow import render_workflow_status, render_empty_state
-from components.theme import inject_theme, COLORS, FONT_MONO, FONT_SANS, base_layout
+from components.workflow import render_empty_state
+from components.theme import inject_graphite_theme, palette, GRAPHITE, FONT_MONO, FONT_SANS, base_layout
 
 st.set_page_config(page_title="VaR & Tail Risk", layout="wide")
-inject_theme()
+inject_graphite_theme()
 
 if render_empty_state("monitor"):
     st.stop()
@@ -36,9 +37,28 @@ for p in pinned:
     config_options.append(p["label"])
     config_map[p["label"]] = p
 
+C = palette()
+G = GRAPHITE
+
+# The header is filled after the controls, because the subtitle shows their values.
+header = st.empty()
+
+# --- Control strip (was the sidebar) ---
+st.markdown(
+    f'<style>[data-testid="stMain"] .st-key-gr-panel-var-controls [data-testid="stHeading"] h2 {{ font-family:{FONT_MONO}; font-size:11px; '
+    f'font-weight:600; color:{G["accent"]}; padding:0 0 10px; margin:0; }}</style>',
+    unsafe_allow_html=True,
+)
+has_pins = len(config_options) > 1
 active_label = "Current Run"
-if len(config_options) > 1:
-    active_label = st.sidebar.selectbox("View config", config_options)
+with st.container(key="gr-panel-var-controls"):
+    cols = st.columns([2, 0.8, 1, 2, 1.5] if has_pins else [0.8, 1, 2, 1.5], vertical_alignment="bottom")
+    if has_pins:
+        active_label = cols[0].selectbox("View config", config_options)
+    cols[-4].header("VaR Settings")
+    confidence = cols[-3].selectbox("Confidence Level", [0.95, 0.99], index=0)
+    rolling_window = cols[-2].slider("Rolling Window (months)", 12, 48, 24)
+    n_sims = cols[-1].number_input("Monte Carlo Simulations", value=10_000, step=5000)
 result = config_map[active_label]["result"]
 
 rets = result["monthly_returns"].dropna()
@@ -46,35 +66,35 @@ if len(rets) < 6:
     st.warning("Not enough return observations for VaR analysis.")
     st.stop()
 
-C = COLORS
-
 # --- Header ---
-st.markdown(
-    f'<h1 style="font-family:{FONT_SANS};font-size:28px;font-weight:700;'
-    f'color:{C["text"]};margin:0;">Value at Risk & Tail Risk</h1>',
-    unsafe_allow_html=True,
-)
-
-# --- Sidebar controls ---
-st.sidebar.header("VaR Settings")
-confidence = st.sidebar.selectbox("Confidence Level", [0.95, 0.99], index=0)
-rolling_window = st.sidebar.slider("Rolling Window (months)", 12, 48, 24)
-n_sims = st.sidebar.number_input("Monte Carlo Simulations", value=10_000, step=5000)
-
 subtitle = f"{confidence:.0%} confidence &middot; 1-month horizon &middot; {n_sims:,} sims"
-st.markdown(
-    f'<p style="font-family:{FONT_SANS};font-size:13px;color:{C["text_secondary"]};'
-    f'margin:4px 0 0;">{subtitle}</p>',
+header.markdown(
+    f'<p style="font-family:{FONT_SANS};font-size:16px;font-weight:600;color:{G["text"]};margin:0;">'
+    f'<span style="font-family:{FONT_MONO};color:{G["accent"]};margin-right:8px;">VAR</span>'
+    f'Value at Risk & Tail Risk</p>'
+    f'<p style="font-family:{FONT_MONO};font-size:12px;color:{G["text_secondary"]};'
+    f'font-variant-numeric:tabular-nums;margin:2px 0 0;">{subtitle}</p>',
     unsafe_allow_html=True,
 )
-
-render_workflow_status("monitor")
 
 theory_section("VaR, CVaR & Tail Risk", "var_and_tail_risk")
 
 # --- Compute all VaR methods ---
 var_summary = compute_all_var(rets, confidence, n_sims)
 cf = cornish_fisher_var(rets, confidence)
+
+
+def _pct(x):
+    return f"{x:.2%}" if pd.notna(x) else "—"
+
+
+def _num(x):
+    return f"{x:.2f}" if pd.notna(x) else "—"
+
+
+# monte_carlo_var gives NaN below 24 months, and when the t fit has df <= 2.
+mc_var, mc_cvar = var_summary.loc["Monte Carlo", "VaR"], var_summary.loc["Monte Carlo", "CVaR"]
+mc_why = "&lt; 24 months" if len(rets) < 24 else "t fit too heavy-tailed (df ≤ 2)"
 
 # --- Tabs ---
 tab_summary, tab_dist, tab_bt, tab_decomp, tab_tail = st.tabs(
@@ -93,7 +113,8 @@ with tab_summary:
          "accent": C["negative"], "variant": "bar"},
         {"label": "Cornish-Fisher VaR", "value": f"{var_summary.loc['Cornish-Fisher', 'VaR']:.2%}",
          "accent": C["negative"], "variant": "bar"},
-        {"label": "Monte Carlo VaR", "value": f"{var_summary.loc['Monte Carlo', 'VaR']:.2%}",
+        {"label": "Monte Carlo VaR", "value": _pct(mc_var),
+         "delta": mc_why if pd.isna(mc_var) else None,
          "accent": C["negative"], "variant": "bar"},
     ])
     metric_card_row([
@@ -101,7 +122,8 @@ with tab_summary:
          "accent": C["negative"], "variant": "bar"},
         {"label": "Parametric CVaR", "value": f"{var_summary.loc['Parametric', 'CVaR']:.2%}",
          "accent": C["negative"], "variant": "bar"},
-        {"label": "Monte Carlo CVaR", "value": f"{var_summary.loc['Monte Carlo', 'CVaR']:.2%}",
+        {"label": "Monte Carlo CVaR", "value": _pct(mc_cvar),
+         "delta": mc_why if pd.isna(mc_cvar) else None,
          "accent": C["negative"], "variant": "bar"},
         {"label": "Skewness", "value": f"{cf['skewness']:.2f}",
          "accent": C["warning"] if abs(cf["skewness"]) > 0.5 else C["primary"], "variant": "bar"},
@@ -110,12 +132,12 @@ with tab_summary:
     st.markdown("---")
     st.subheader("Method Comparison")
     display_df = var_summary[["VaR", "CVaR"]].copy()
-    display_df["VaR"] = display_df["VaR"].apply(lambda x: f"{x:.2%}" if pd.notna(x) else "-")
-    display_df["CVaR"] = display_df["CVaR"].apply(lambda x: f"{x:.2%}" if pd.notna(x) else "-")
+    display_df["VaR"] = display_df["VaR"].apply(_pct)
+    display_df["CVaR"] = display_df["CVaR"].apply(_pct)
     display_df.loc["Cornish-Fisher", "Skew"] = f"{cf['skewness']:.2f}"
     display_df.loc["Cornish-Fisher", "Excess Kurt"] = f"{cf['excess_kurtosis']:.2f}"
     display_df = display_df.fillna("")
-    st.dataframe(display_df, use_container_width=True)
+    st.table(display_df)
 
     render_interpretation(interpret_var_comparison(
         var_summary.loc["Parametric", "VaR"],
@@ -156,7 +178,7 @@ with tab_dist:
         yaxis_title="Frequency",
         showlegend=False,
     ))
-    st.plotly_chart(fig, use_container_width=True)
+    st.plotly_chart(fig, width="stretch", theme=None)
 
 # =========================================================================
 # BACKTEST TAB
@@ -193,10 +215,11 @@ with tab_bt:
                 marker=dict(size=10, color=C["negative"], symbol="x"),
             ))
         fig.update_layout(**base_layout(
+            margin=dict(t=60, b=32, l=48, r=12),
             title=f"Rolling {rolling_window}-Month VaR vs Actual Losses",
             xaxis_title="Month", yaxis_title="Loss (positive = loss)",
         ))
-        st.plotly_chart(fig, use_container_width=True)
+        st.plotly_chart(fig, width="stretch", theme=None)
 
     st.markdown("---")
     st.subheader("VaR Model Validation (Kupiec Test)")
@@ -222,13 +245,20 @@ with tab_bt:
 with tab_decomp:
     st.subheader("Component VaR (Current Holdings)")
     holdings = result.get("holdings", {})
-    if holdings:
+    # The current month is the last processed month. An old result has no
+    # "cash" flag; then the last book is the current book.
+    cash = result.get("cash")
+    if cash is not None and len(cash) > 0 and bool(cash.iloc[-1]):
+        # Do not show an older book as the current book.
+        st.info("Current book is cash (regime filter off or too few names): no positions.")
+    elif holdings:
         last_month = sorted(holdings.keys())[-1]
         held = holdings[last_month]
         if "weight" in held.columns and len(held) > 0:
             w = held["weight"].values
             n = len(w)
-            cov = np.eye(n) * 0.01
+            cov = holdings_cov(held["permno"].values,
+                               st.session_state.get("returns_history"), last_month)
             comp = component_var(w / np.abs(w).sum(), cov, confidence)
 
             labels = held["permno"].astype(str).values if "permno" in held.columns else [f"Pos {i}" for i in range(n)]
@@ -250,8 +280,9 @@ with tab_decomp:
             fig.update_layout(**base_layout(
                 title=f"Component VaR Contribution — Top {top_n} Holdings ({last_month})",
                 xaxis_title="Position", yaxis_title="% of Total VaR",
+                xaxis_type="category",
             ))
-            st.plotly_chart(fig, use_container_width=True)
+            st.plotly_chart(fig, width="stretch", theme=None)
         else:
             st.info("No holdings with weights available for component VaR.")
     else:
@@ -267,9 +298,7 @@ with tab_tail:
     skew = float(sp_stats.skew(rets.dropna()))
     kurt = float(sp_stats.kurtosis(rets.dropna()))
     jb_stat, jb_p = sp_stats.jarque_bera(rets.dropna())
-    sortino_denom = rets[rets < 0].std() * np.sqrt(12)
-    ann_ret = rets.mean() * 12
-    sortino = ann_ret / sortino_denom if sortino_denom > 0 else np.nan
+    sortino = sortino_ratio(rets)
 
     skew_accent = C["warning"] if abs(skew) > 0.5 else C["primary"]
     kurt_accent = C["warning"] if kurt > 1 else C["primary"]
@@ -282,8 +311,8 @@ with tab_tail:
          "delta": f"p={jb_p:.4f} {'(reject normality)' if jb_p < 0.05 else '(normal)'}",
          "delta_color": C["negative"] if jb_p < 0.05 else C["positive"],
          "accent": jb_accent, "variant": "bar"},
-        {"label": "Sortino Ratio", "value": f"{sortino:.2f}",
-         "delta": "Return per unit downside risk",
+        {"label": "Sortino Ratio", "value": _num(sortino),
+         "delta": "Return per unit downside risk" if pd.notna(sortino) else "no losing month",
          "delta_color": C["text_secondary"],
          "accent": C["positive"] if sortino > 1 else C["primary"], "variant": "bar"},
     ])

@@ -7,6 +7,8 @@ import statsmodels.api as sm
 from scipy import stats as sp_stats
 from scipy.special import xlogy
 
+from core.diagnostics import realized_returns
+
 
 def parametric_var(
     returns: pd.Series, confidence: float = 0.95,
@@ -45,20 +47,21 @@ def monte_carlo_var(
 
     Below 24 months the fit is unstable and can show less risk than the other
     methods, so VaR and CVaR are NaN. If df <= 2 the tail variance is infinite
-    (no finite mean if df <= 1), so a simulated CVaR is mostly noise and is NaN.
+    (no finite mean if df <= 1), so a simulated CVaR is mostly noise. The fit
+    then also squeezes the scale to fit a few outliers, so the VaR reads far
+    below the other methods. Both VaR and CVaR are NaN.
     """
     r = returns.dropna().values
     if len(r) < 24:
         return {"VaR": np.nan, "CVaR": np.nan, "method": "Monte Carlo"}
     rng = np.random.default_rng(seed)
     df, loc, scale = sp_stats.t.fit(r)
+    if df <= 2:
+        return {"VaR": np.nan, "CVaR": np.nan, "method": "Monte Carlo"}
     simulated = loc + scale * rng.standard_t(df, n_sims)
     var = -np.percentile(simulated, (1 - confidence) * 100)
     tail = simulated[simulated <= -var]
-    if df <= 2:
-        cvar = np.nan
-    else:
-        cvar = -tail.mean() if len(tail) > 0 else var
+    cvar = -tail.mean() if len(tail) > 0 else var
     return {"VaR": float(var), "CVaR": float(cvar), "method": "Monte Carlo"}
 
 
@@ -198,12 +201,26 @@ def _ff5_available(ff5_factors: pd.DataFrame) -> list[str]:
     return [c for c in ["Mkt-RF", "SMB", "HML", "RMW", "CMA"] if c in ff5_factors.columns]
 
 
+def _excess_realized(portfolio_returns: pd.Series, ff5_factors: pd.DataFrame) -> pd.Series:
+    """Strategy returns on the month earned, less RF when the frame has RF.
+
+    The factors are excess returns, so the left side must be one too, or the
+    intercept absorbs RF. Without an RF column (Norway CAPM) the raw return
+    stays, as in ``bootstrap_alpha_ci``.
+    """
+    r = realized_returns(portfolio_returns)
+    if "RF" in ff5_factors.columns:
+        r = r - ff5_factors["RF"].reindex(r.index)
+    return r
+
+
 def factor_exposure(
     portfolio_returns: pd.Series,
     ff5_factors: pd.DataFrame,
 ) -> pd.Series:
     available = _ff5_available(ff5_factors)
     from core.factor_models import _align_and_regress
+    portfolio_returns = _excess_realized(portfolio_returns, ff5_factors)
     common = portfolio_returns.dropna().index.intersection(ff5_factors.dropna().index)
     if len(common) < 10:
         return pd.Series(dtype=float)
@@ -216,8 +233,13 @@ def factor_alpha(
     portfolio_returns: pd.Series,
     ff5_factors: pd.DataFrame,
 ) -> dict | None:
-    """Run FF5 regression and return alpha (intercept) with statistical tests."""
+    """Run FF5 regression and return alpha (intercept) with statistical tests.
+
+    ``portfolio_returns`` is keyed by formation month. It is relabelled to the
+    month earned and regressed as an excess return (less RF, if present).
+    """
     available = _ff5_available(ff5_factors)
+    portfolio_returns = _excess_realized(portfolio_returns, ff5_factors)
     common = portfolio_returns.dropna().index.intersection(ff5_factors.dropna().index)
     if len(common) < 10:
         return None
@@ -243,6 +265,7 @@ def rolling_factor_exposure(
     window: int = 36,
 ) -> pd.DataFrame:
     available = _ff5_available(ff5_factors)
+    portfolio_returns = _excess_realized(portfolio_returns, ff5_factors)
     common = portfolio_returns.dropna().index.intersection(ff5_factors.dropna().index)
 
     y_all = portfolio_returns.loc[common]

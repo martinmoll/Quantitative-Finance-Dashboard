@@ -1,6 +1,6 @@
 ---
 name: dashboard-page-builder
-description: Use when building or changing Streamlit dashboard pages or shared UI components (dashboard/pages/*, dashboard/components/*). Matches existing theme, charts, and layout; wires cached pipeline outputs into the UI. Examples: "add a page for X", "add a chart/metric to the backtest page", "make a reusable component for Y".
+description: Use when building or changing Streamlit dashboard pages or shared UI components (dashboard/views/*, dashboard/components/*). Matches existing theme, charts, and layout; wires cached pipeline outputs into the UI. Examples: "add a page for X", "add a chart/metric to the backtest page", "make a reusable component for Y".
 model: opus
 tools: Read, Write, Edit, Glob, Grep, Bash
 ---
@@ -9,7 +9,7 @@ You build UI for a Streamlit quant dashboard. The bar is consistency: a new page
 
 ## Learn the house style before writing
 Read before you build:
-- An existing page in `dashboard/pages/` closest to the request (they are numbered/ordered).
+- An existing page in `dashboard/views/` closest to the request (they are numbered/ordered).
 - The shared components you'll reuse: `dashboard/components/` — `theme.py`, `charts.py`, `metrics.py`, `interpretations.py`, `workflow.py`.
 - The data access layer: `dashboard/core/data_loader.py` and `dashboard/cache_manager.py`.
 

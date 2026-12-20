@@ -1,31 +1,32 @@
-# dashboard/pages/5_Portfolio_Construction.py
+# dashboard/views/5_Portfolio_Construction.py
 """Page 5: Portfolio Construction & Risk Analysis — tabbed layout."""
 
 import streamlit as st
 import pandas as pd
 import numpy as np
-from core.portfolio import build_portfolio_series
+from core.portfolio import build_portfolio_series, holdings_cov
 from core.data_loader import permno_ticker_map
-from core.diagnostics import compute_performance_metrics, effective_bets
+from core.diagnostics import compute_performance_metrics, effective_bets, effective_n
 from core.risk import (
     risk_contribution, factor_exposure, factor_alpha, rolling_factor_exposure,
     transaction_cost_drag, capacity_curve,
 )
 from components.charts import (
-    sector_allocation_chart, risk_pie_chart, bar_chart, STYLE,
+    sector_allocation_chart, risk_pie_chart, bar_chart,
 )
-from components.metrics import metric_card, metric_card_row, metric_row, banner, comparison_table
+from components.metrics import metric_card, metric_card_row, metric_row, banner, comparison_table, _hex_to_rgb
 from components.theory import theory_section
 from components.interpretations import (
     render_interpretation, interpret_factor_exposure, interpret_ff5_alpha,
     interpret_r_squared, interpret_turnover, interpret_sharpe,
 )
-from components.workflow import render_workflow_status, render_empty_state, render_next_steps
-from components.theme import inject_theme, COLORS, FONT_MONO, FONT_SANS
+from components.workflow import render_empty_state, render_next_steps
+from components.theme import inject_graphite_theme, palette, GRAPHITE, FONT_MONO, FONT_SANS
+from components.shell import render_rules_rail
 import plotly.graph_objects as go
 
 st.set_page_config(page_title="Portfolio Construction", layout="wide")
-inject_theme()
+inject_graphite_theme()
 
 if render_empty_state("portfolio"):
     st.stop()
@@ -36,14 +37,38 @@ params = st.session_state.get("backtest_params")
 ff5 = st.session_state.get("ff5_factors")
 market = st.session_state.get("market_monthly")
 
-C = COLORS
+C = palette()
+G = GRAPHITE
+
+CASH_NOTE = "Current book is cash (regime filter off or too few names): no positions."
+
+
+def _current_is_cash(res):
+    """True when the last processed month is cash. An old result has no
+    "cash" flag; then it is False and the last book is the current book."""
+    cash = res.get("cash")
+    return cash is not None and len(cash) > 0 and bool(cash.iloc[-1])
+
+# The tags in the controls show codes, so they use the mono font.
+st.markdown(
+    f"""<style>
+.st-key-gr-panel-controls [data-baseweb="tag"],
+.st-key-gr-panel-controls [data-baseweb="tag"] span {{ font-family: {FONT_MONO}; }}
+</style>""",
+    unsafe_allow_html=True,
+)
+
+main_col, rail_col = st.columns([5, 1])
+render_rules_rail(rail_col)
 
 # --- Header ---
-head_left, head_right = st.columns([2, 1])
+head_left, head_right = main_col.columns([2, 1])
 with head_left:
     st.markdown(
-        f'<h1 style="font-family:{FONT_SANS};font-size:28px;font-weight:700;'
-        f'color:{C["text"]};margin:0;">Portfolio Construction & Risk</h1>',
+        f'<p style="font-family:{FONT_SANS};font-size:16px;font-weight:600;'
+        f'color:{G["text"]};margin:0;">'
+        f'<span style="font-family:{FONT_MONO};color:{G["accent"]};margin-right:8px;">PORT</span>'
+        f'Portfolio Construction & Risk</p>',
         unsafe_allow_html=True,
     )
     model_name = params.get("model_name", "—")
@@ -52,8 +77,8 @@ with head_left:
     method = params.get("construction_method", "equal_weight")
     subtitle = f"{model_name} &middot; {strategy} &middot; K={K} &middot; {method}"
     st.markdown(
-        f'<p style="font-family:{FONT_SANS};font-size:13px;color:{C["text_secondary"]};'
-        f'margin:4px 0 0;">{subtitle}</p>',
+        f'<p style="font-family:{FONT_MONO};font-size:12px;color:{G["text_secondary"]};'
+        f'font-variant-numeric:tabular-nums;margin:2px 0 0;">{subtitle}</p>',
         unsafe_allow_html=True,
     )
 with head_right:
@@ -65,14 +90,19 @@ with head_right:
         label_visibility="collapsed",
     )
 
-render_workflow_status("portfolio")
-
-theory_section("Portfolio Construction Methods", "portfolio_construction")
-
 # --- Build method results for comparison ---
 methods = ["equal_weight", "score_weight", "inverse_vol", "erc", "mvo"]
-st.sidebar.header("Compare Methods")
-selected_methods = st.sidebar.multiselect("Methods to compare", methods, default=["equal_weight", "inverse_vol"])
+with main_col.container(key="gr-panel-controls"):
+    strip_label, strip_ctrl = st.columns([1, 4], vertical_alignment="center")
+    strip_label.markdown(
+        f'<p style="font-family:{FONT_MONO};font-size:11px;font-weight:600;'
+        f'color:{G["accent"]};margin:0;">COMPARE METHODS</p>',
+        unsafe_allow_html=True,
+    )
+    selected_methods = strip_ctrl.multiselect("Methods to compare", methods, default=["equal_weight", "inverse_vol"])
+
+with main_col:
+    theory_section("Portfolio Construction Methods", "portfolio_construction")
 
 method_results = {}
 for m in selected_methods:
@@ -91,7 +121,7 @@ for m in selected_methods:
     method_results[m] = port
 
 # --- Tabs ---
-tab_alloc, tab_holdings, tab_risk, tab_costs, tab_compare = st.tabs(
+tab_alloc, tab_holdings, tab_risk, tab_costs, tab_compare = main_col.tabs(
     ["Allocation", "Holdings", "Risk & factors", "Costs", "Compare methods"]
 )
 
@@ -100,12 +130,15 @@ tab_alloc, tab_holdings, tab_risk, tab_costs, tab_compare = st.tabs(
 # =========================================================================
 with tab_alloc:
     holdings = result.get("holdings", {})
-    if holdings:
+    if _current_is_cash(result):
+        # Do not show an older book as the current book.
+        st.info(CASH_NOTE)
+    elif holdings:
         last_month = sorted(holdings.keys())[-1]
         held = holdings[last_month]
         n_pos = len(held)
         weight_col = held["weight"] if "weight" in held.columns else pd.Series()
-        eff_n = 1.0 / (weight_col ** 2).sum() if len(weight_col) > 0 and weight_col.sum() > 0 else 0
+        eff_n = effective_n(weight_col)
         top10_w = weight_col.abs().nlargest(10).sum() if len(weight_col) > 0 else 0
 
         # Effective N counts weight spread only: at equal weight it reads K no
@@ -133,7 +166,7 @@ with tab_alloc:
     st.subheader("Sector Allocation Over Time")
     if result["holdings"]:
         fig = sector_allocation_chart(result["holdings"], params["strategy_type"])
-        st.plotly_chart(fig, use_container_width=True)
+        st.plotly_chart(fig, width="stretch")
 
 # =========================================================================
 # HOLDINGS TAB
@@ -145,14 +178,22 @@ with tab_holdings:
         months_sorted = sorted(holdings.keys())
 
         st.subheader("Holdings by Month")
+        # Count only cash months that are not in the list. A pinned old result
+        # can have the "cash" flag and also a book for those months.
+        cash = result.get("cash", pd.Series(dtype=bool))
+        n_cash = len(set(cash.index[cash]) - set(months_sorted))
+        if n_cash > 0:
+            st.caption(f"{n_cash} cash month{'s are' if n_cash > 1 else ' is'} not listed: "
+                       "the book was cash (regime filter off or too few names).")
         sel_month = st.selectbox(
             "Month", months_sorted, index=len(months_sorted) - 1,
-            help="Latest month is the current portfolio; earlier months show past selections.",
+            help="Latest listed month with a book; earlier months show past selections.",
         )
         held = holdings[sel_month].copy()
         held["ticker"] = held["permno"].map(tk_map).fillna(held["permno"].astype(str))
         if "weight" in held.columns and "y_raw" in held.columns:
-            # This month's contribution to the portfolio return: weight x return.
+            # Contribution to the portfolio return: weight x return. The book is
+            # formed at the end of sel_month and y_raw is earned over the next month.
             held["contribution"] = held["weight"] * held["y_raw"]
 
         display_cols = []
@@ -169,8 +210,10 @@ with tab_holdings:
             show["weight"] = (show["weight"] * 100).round(2).astype(str) + "%"
         if "contribution" in show.columns:
             show["contribution"] = (show["contribution"] * 100).round(2).astype(str) + "%"
-        st.markdown(f"**{sel_month}** ({len(held)} positions)")
-        st.dataframe(show.reset_index(drop=True), use_container_width=True)
+        earned = (pd.Period(sel_month, freq="M") + 1).strftime("%Y-%m")
+        st.markdown(f"**{sel_month}** ({len(held)} positions) — formed at the end of "
+                    f"{sel_month}; y_raw and contribution are earned over {earned}")
+        st.dataframe(show.reset_index(drop=True), width="stretch")
 
         # --- Selection history across the full backtest ---
         st.markdown("---")
@@ -218,7 +261,7 @@ with tab_holdings:
                  "avg_weight", "avg_pred", "avg_return", "total_return",
                  "total_contribution"]
         hist = hist[[c for c in order if c in hist.columns]]
-        st.dataframe(hist.reset_index(drop=True), use_container_width=True)
+        st.dataframe(hist.reset_index(drop=True), width="stretch")
 
 # =========================================================================
 # RISK & FACTORS TAB
@@ -231,14 +274,18 @@ with tab_risk:
         if len(selected_methods) >= 1:
             for m_name in selected_methods[:2]:
                 port = method_results[m_name]
-                if port["holdings"]:
+                if _current_is_cash(port):
+                    st.info(f"{m_name}: {CASH_NOTE}")
+                elif port["holdings"]:
                     last_m = sorted(port["holdings"].keys())[-1]
                     held = port["holdings"][last_m]
                     if "weight" in held.columns:
-                        w = held["weight"].abs().values
-                        n = len(w)
-                        cov = np.eye(n) * 0.01
-                        rc = risk_contribution(w / w.sum(), cov)
+                        # Signed weights: with a real covariance a short hedges
+                        # the longs, so its sign matters.
+                        w = held["weight"].values
+                        cov = holdings_cov(held["permno"].values,
+                                           st.session_state.get("returns_history"), last_m)
+                        rc = risk_contribution(w, cov)
                         if "sector" in held.columns:
                             rc.index = [
                                 f"{p} ({s})" for p, s in
@@ -248,7 +295,7 @@ with tab_risk:
                             rc.index = [str(p) for p in held["permno"].values]
                         fig = risk_pie_chart(rc)
                         fig.update_layout(title=f"Risk Contribution — {m_name}")
-                        st.plotly_chart(fig, use_container_width=True)
+                        st.plotly_chart(fig, width="stretch")
 
     with risk_right:
         if ff5 is not None:
@@ -275,10 +322,10 @@ with tab_risk:
                 fig.add_hline(y=0.10, line_dash="dash", line_color=C["warning"])
                 fig.add_hline(y=-0.10, line_dash="dash", line_color=C["warning"])
                 fig.update_layout(
-                    template="alpha", title="Rolling 24-Month Factor Exposures",
-                    height=400,
+                    template="graphite", title="Rolling 24-Month Factor Exposures",
+                    height=300,
                 )
-                st.plotly_chart(fig, use_container_width=True)
+                st.plotly_chart(fig, width="stretch")
 
     # Jensen's Alpha
     if ff5 is not None:
@@ -328,11 +375,11 @@ with tab_risk:
                     if abs(val) < 0.10:
                         return ""
                     if abs(val) < 0.20:
-                        return f"background-color: rgba(245,177,61,0.15)"
-                    return f"background-color: rgba(244,106,106,0.15)"
+                        return f"background-color: rgba({_hex_to_rgb(G['warning'])},0.15)"
+                    return f"background-color: rgba({_hex_to_rgb(G['negative'])},0.15)"
 
                 styled = exp_df.style.format("{:.3f}").map(_color_exposure)
-                st.dataframe(styled, use_container_width=True)
+                st.dataframe(styled, width="stretch")
 
                 for method_name, m_exp in method_exposures.items():
                     with st.expander(f"Interpretation: {method_name}"):
@@ -352,7 +399,7 @@ with tab_costs:
     tc_col1, tc_col2 = st.columns(2)
     with tc_col1:
         fig = bar_chart(result["turnover"].dropna(), name="Monthly Turnover")
-        st.plotly_chart(fig, use_container_width=True)
+        st.plotly_chart(fig, width="stretch")
     with tc_col2:
         cost_bps = st.number_input("Cost per trade (bps)", value=10.0, step=5.0, key="tc_bps_port")
         # Base this on the GROSS series. result["monthly_returns"] is already
@@ -407,11 +454,11 @@ with tab_costs:
     fig.add_hline(y=gross_sr, line_dash="dash", line_color=C["positive"],
                   annotation_text="Gross Sharpe")
     fig.update_layout(
-        template="alpha", title="Strategy Capacity", xaxis_type="log",
+        template="graphite", title="Strategy Capacity", xaxis_type="log",
         xaxis_title="AUM ($, log scale)", yaxis_title="Net Sharpe",
-        height=380, margin=dict(t=40, b=40),
+        height=290, margin=dict(t=40, b=40),
     )
-    st.plotly_chart(fig, use_container_width=True)
+    st.plotly_chart(fig, width="stretch")
 
     below = cap[cap["net_sr"] < gross_sr / 2]
     if len(below):
@@ -430,16 +477,20 @@ with tab_compare:
         comp = []
         cost_bps_cmp = st.number_input("Cost per trade (bps)", value=10.0, step=5.0, key="tc_bps_cmp")
         for m_name, port in method_results.items():
-            p = compute_performance_metrics(port["monthly_returns"])
+            # Gross series, as in the Costs tab: monthly_returns is already net
+            # of cost_bps, and Cost_SR is subtracted below.
+            p = {f"Gross {k}": v for k, v in
+                 compute_performance_metrics(port["monthly_returns_gross"]).items()}
             p["Strategy"] = m_name
             p["Mean Turnover"] = port["turnover"].dropna().mean()
-            ann_vol_m = port["monthly_returns"].std() * np.sqrt(12)
+            ann_vol_m = port["monthly_returns_gross"].std() * np.sqrt(12)
             tc_m = transaction_cost_drag(port["turnover"], cost_bps_cmp, ann_vol_m)
             p["TC Drag"] = tc_m["TC_annual"]
-            p["Net SR"] = p["SR"] - tc_m["Cost_SR"]
+            p["Net SR"] = p["Gross SR"] - tc_m["Cost_SR"]
             comp.append(p)
         comparison_table(comp)
     else:
-        st.info("Select at least 2 methods in the sidebar to compare.")
+        st.info("Select at least 2 methods in the Compare Methods control strip at the top of the page to compare.")
 
-render_next_steps("portfolio")
+with main_col:
+    render_next_steps("portfolio")

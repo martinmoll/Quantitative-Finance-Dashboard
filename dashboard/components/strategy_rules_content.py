@@ -132,7 +132,7 @@ RULES = [
         "control": "None on page 3.",
         "why": "With too few names, the top K is not a selection. It is almost the full universe.",
         "effect": "Not measured as a separate run.",
-        "limits": "A skipped month has no return in the series. The month after it pays full turnover.",
+        "limits": "A skipped month has no return in the series. The month after it buys the book from cash.",
         "code": "core.portfolio.build_portfolio_series",
     },
     # --- Selection ---
@@ -209,8 +209,8 @@ RULES = [
         "effect": f"{COURSE.capitalize()}, K=10, vt 0.05: Sharpe 1.36 → 1.48, return 29.0% → 25.8%, "
                   "vol 21.4% → 17.4%, max drawdown −36.2% → −27.6%.",
         "limits": "It sees the index only. It was on through June and July 2026, because SPY went up "
-                  "while the book fell 31%. In a cash month the code still builds and trades the book, "
-                  "so the transaction cost is still charged.",
+                  "while the book fell 31%. The first cash month pays the cost to sell the book. "
+                  "The first month back pays the cost to buy it again.",
         "code": "core.portfolio.build_portfolio_series",
     },
     # --- Costs ---
@@ -218,7 +218,8 @@ RULES = [
         "title": "Transaction costs",
         "stage": "Costs",
         "rule": "Net return = gross − 2 × one-way turnover × cost_bps / 10,000. "
-                "The first month, and the first month after a skipped month, pay full turnover 1.0.",
+                "A build from cash (the first month, after a skipped month, after a cash month) "
+                "has one-way turnover 0.5 × gross exposure: 0.5 long-only, 1.0 long-short.",
         "default": "10 bps one way",
         "control": "Page 3: slider \"Transaction cost (bps, one way)\"",
         "why": "A backtest without costs shows a return that no one can earn.",
