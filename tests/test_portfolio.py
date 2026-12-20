@@ -271,6 +271,8 @@ def test_regime_filter_holds_cash_and_pays_only_exit_and_reentry():
     np.testing.assert_almost_equal(gross["2015-05"] - net["2015-05"], 0.0010, decimal=10)
     pd.testing.assert_series_equal(net_returns_at_cost(gross, to, 10.0), net)
     assert out["cash"].loc[months].tolist() == [False, False, True, True, False, False]
+    # A cash month holds no book, so it has no holdings entry.
+    assert sorted(out["holdings"]) == ["2015-01", "2015-02", "2015-05", "2015-06"]
 
 
 def test_too_few_names_holds_cash_and_pays_only_exit_and_reentry():

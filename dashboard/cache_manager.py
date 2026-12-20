@@ -80,7 +80,8 @@ def portfolio_key(pred_key, K, vol_tilt, regime_lookback, strategy_type="long_on
         # v4: a month with too few names holds cash like a regime-off month,
         # and the result carries a "cash" flag per month.
         # v5: the live month (no y_raw yet) is left out of the return series.
-        'construction_version': 5,
+        # v6: a regime-off (cash) month has no holdings entry.
+        'construction_version': 6,
         'pred_key': pred_key,
         'K': K,
         'vol_tilt': vol_tilt,

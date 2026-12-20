@@ -98,3 +98,70 @@ def test_effective_n_is_set_for_long_short_book():
     assert not at.exception, at.exception
     card = next(m.value for m in at.markdown if ">Effective N<" in m.value)
     assert ">20.0<" in card, card
+
+
+CASH_NOTE = "Current book is cash (regime filter off or too few names): no positions."
+
+
+def _cash_market():
+    """SPY rises every month, but falls hard in 2017-11. With a 6-month
+    lookback, only the last month (2017-12) has the regime filter off."""
+    idx = [f"{y}-{m:02d}" for y in range(2014, 2018) for m in range(1, 13)]
+    spy = pd.Series(0.01, index=idx)
+    spy["2017-11"] = -0.2
+    return pd.DataFrame({"spy_ret": spy})
+
+
+def _cash_page(drop_cash_flag=False, keep_cash_book=False):
+    preds = _predictions()
+    market = _cash_market()
+    result = build_portfolio_series(preds, K=10, regime_lookback=6, market_monthly=market)
+    assert bool(result["cash"].iloc[-1]) and not result["cash"].iloc[:-1].any()
+    if drop_cash_flag:
+        # An old saved or pinned result has no "cash" key.
+        result = {k: v for k, v in result.items() if k != "cash"}
+    if keep_cash_book:
+        # A v4/v5 pinned result has the "cash" key and also a book for the cash month.
+        result["holdings"]["2017-12"] = result["holdings"]["2017-11"]
+    at = AppTest.from_file(PAGE, default_timeout=120)
+    at.session_state["backtest_result"] = result
+    at.session_state["backtest_predictions"] = preds
+    at.session_state["backtest_params"] = PARAMS
+    at.session_state["ff5_factors"] = _ff5()
+    at.session_state["market_monthly"] = market
+    at.session_state["df"] = pd.DataFrame({"permno": range(10001, 10041), "ticker": "T"})
+    return at.run()
+
+
+def test_cash_last_month_shows_cash_note_and_no_older_book():
+    at = _cash_page()
+    assert not at.exception, at.exception
+    notes = [i.value for i in at.info if CASH_NOTE in i.value]
+    # One note in Allocation, one per compared method in Risk Decomposition.
+    assert len(notes) == 3, notes
+    # No position cards and no risk pie from an older book.
+    assert not any(">Positions<" in m.value for m in at.markdown)
+    assert not any("Risk Contribution" in str(c.proto) for c in at.get("plotly_chart"))
+
+
+def test_cash_last_month_holdings_tab_counts_cash_months():
+    at = _cash_page()
+    assert not at.exception, at.exception
+    month_box = next(s for s in at.selectbox if s.label == "Month")
+    assert "2017-12" not in month_box.options
+    assert any("1 cash month" in c.value for c in at.caption)
+
+
+def test_old_result_without_cash_flag_keeps_last_book():
+    at = _cash_page(drop_cash_flag=True)
+    assert not at.exception, at.exception
+    assert any(">Positions<" in m.value for m in at.markdown)
+    assert not any("cash month" in c.value for c in at.caption)
+
+
+def test_cash_caption_counts_only_cash_months_missing_from_list():
+    at = _cash_page(keep_cash_book=True)
+    assert not at.exception, at.exception
+    month_box = next(s for s in at.selectbox if s.label == "Month")
+    assert "2017-12" in month_box.options
+    assert not any("cash month" in c.value for c in at.caption)

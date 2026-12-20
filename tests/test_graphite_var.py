@@ -165,3 +165,34 @@ def test_decomposition_axis_is_categorical():
     charts = [e for e in _elements(at._tree) if getattr(e, "type", "") == "plotly_chart"]
     decomp = next(c for c in charts if "Component VaR" in c.proto.spec)
     assert json.loads(decomp.proto.spec)["layout"]["xaxis"]["type"] == "category"
+
+
+CASH_NOTE = "Current book is cash (regime filter off or too few names): no positions."
+
+
+def _cash_result():
+    """The last month is cash; the month before it has a book."""
+    out = _result()
+    held = out["holdings"].pop(MONTHS[-1])
+    out["holdings"][MONTHS[-2]] = held
+    out["cash"] = pd.Series([False] * (len(MONTHS) - 1) + [True], index=MONTHS)
+    return out
+
+
+def test_cash_last_month_shows_cash_note_in_decomposition():
+    at = AppTest.from_file(PAGE, default_timeout=120)
+    at.session_state["backtest_result"] = _cash_result()
+    at.session_state["pinned_configs"] = []
+    at.run()
+
+    assert not at.exception, at.exception
+    assert any(CASH_NOTE in i.value for i in at.info)
+    assert not any("Component VaR" in c.proto.spec for c in at.get("plotly_chart"))
+
+
+def test_old_result_without_cash_flag_keeps_component_var():
+    at = _page()
+
+    assert not at.exception, at.exception
+    assert not any(CASH_NOTE in i.value for i in at.info)
+    assert any("Component VaR" in c.proto.spec for c in at.get("plotly_chart"))

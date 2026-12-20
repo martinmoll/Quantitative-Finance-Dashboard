@@ -443,8 +443,6 @@ def build_portfolio_series(
 
         port_ret = (held["weight"] * held[EVAL_TARGET]).sum()
 
-        holdings[m] = held
-
         curr_weights = pd.Series(0.0, index=df_m["permno"].values)
         held_weights = held.set_index("permno")["weight"]
         curr_weights.loc[held_weights.index] = held_weights.values
@@ -456,6 +454,9 @@ def build_portfolio_series(
             port_ret = 0.0
             curr_weights = curr_weights * 0.0
             cash_vals[m] = True
+        else:
+            # Store only a book that is held. A cash month has no holdings entry.
+            holdings[m] = held
 
         # From cash (the first month, or after a cash month) the previous
         # book is all zeros, so the build is charged by the same rule.

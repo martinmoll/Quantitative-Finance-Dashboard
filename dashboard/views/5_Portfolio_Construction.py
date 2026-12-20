@@ -40,6 +40,15 @@ market = st.session_state.get("market_monthly")
 C = palette()
 G = GRAPHITE
 
+CASH_NOTE = "Current book is cash (regime filter off or too few names): no positions."
+
+
+def _current_is_cash(res):
+    """True when the last processed month is cash. An old result has no
+    "cash" flag; then it is False and the last book is the current book."""
+    cash = res.get("cash")
+    return cash is not None and len(cash) > 0 and bool(cash.iloc[-1])
+
 # The tags in the controls show codes, so they use the mono font.
 st.markdown(
     f"""<style>
@@ -121,7 +130,10 @@ tab_alloc, tab_holdings, tab_risk, tab_costs, tab_compare = main_col.tabs(
 # =========================================================================
 with tab_alloc:
     holdings = result.get("holdings", {})
-    if holdings:
+    if _current_is_cash(result):
+        # Do not show an older book as the current book.
+        st.info(CASH_NOTE)
+    elif holdings:
         last_month = sorted(holdings.keys())[-1]
         held = holdings[last_month]
         n_pos = len(held)
@@ -166,9 +178,16 @@ with tab_holdings:
         months_sorted = sorted(holdings.keys())
 
         st.subheader("Holdings by Month")
+        # Count only cash months that are not in the list. A pinned old result
+        # can have the "cash" flag and also a book for those months.
+        cash = result.get("cash", pd.Series(dtype=bool))
+        n_cash = len(set(cash.index[cash]) - set(months_sorted))
+        if n_cash > 0:
+            st.caption(f"{n_cash} cash month{'s are' if n_cash > 1 else ' is'} not listed: "
+                       "the book was cash (regime filter off or too few names).")
         sel_month = st.selectbox(
             "Month", months_sorted, index=len(months_sorted) - 1,
-            help="Latest month is the current portfolio; earlier months show past selections.",
+            help="Latest listed month with a book; earlier months show past selections.",
         )
         held = holdings[sel_month].copy()
         held["ticker"] = held["permno"].map(tk_map).fillna(held["permno"].astype(str))
@@ -255,7 +274,9 @@ with tab_risk:
         if len(selected_methods) >= 1:
             for m_name in selected_methods[:2]:
                 port = method_results[m_name]
-                if port["holdings"]:
+                if _current_is_cash(port):
+                    st.info(f"{m_name}: {CASH_NOTE}")
+                elif port["holdings"]:
                     last_m = sorted(port["holdings"].keys())[-1]
                     held = port["holdings"][last_m]
                     if "weight" in held.columns:

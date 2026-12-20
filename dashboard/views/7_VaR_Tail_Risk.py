@@ -245,7 +245,13 @@ with tab_bt:
 with tab_decomp:
     st.subheader("Component VaR (Current Holdings)")
     holdings = result.get("holdings", {})
-    if holdings:
+    # The current month is the last processed month. An old result has no
+    # "cash" flag; then the last book is the current book.
+    cash = result.get("cash")
+    if cash is not None and len(cash) > 0 and bool(cash.iloc[-1]):
+        # Do not show an older book as the current book.
+        st.info("Current book is cash (regime filter off or too few names): no positions.")
+    elif holdings:
         last_month = sorted(holdings.keys())[-1]
         held = holdings[last_month]
         if "weight" in held.columns and len(held) > 0:
