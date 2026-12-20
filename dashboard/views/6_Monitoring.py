@@ -146,13 +146,18 @@ alerts = {
 }
 
 if ff5 is not None:
-    # Style tilts only. A long-only book has a market beta near 1 by design,
-    # so Mkt-RF would always be red; the Portfolio page still shows it.
-    exp = factor_exposure(result["monthly_returns"], ff5).drop("Mkt-RF", errors="ignore")
+    # A long-only book has a market beta near 1 by design, so Mkt-RF would
+    # always be red. For long-only, watch the style tilts only; the Portfolio
+    # page still shows Mkt-RF. A long-short book is market-neutral by design,
+    # so a market beta is a real risk. For long-short, keep Mkt-RF.
+    exp = factor_exposure(result["monthly_returns"], ff5)
+    long_only = params.get("strategy_type", "long_only") == "long_only"
+    if long_only:
+        exp = exp.drop("Mkt-RF", errors="ignore")
     max_drift = exp.abs().max() if len(exp) > 0 else 0
     alerts["Factor Drift"] = {
         "status": "red" if max_drift > 0.10 else "green",
-        "value": f"Max style |β|: {max_drift:.3f}",
+        "value": f"Max {'style ' if long_only else ''}|β|: {max_drift:.3f}",
     }
 
 n_red = sum(1 for a in alerts.values() if a["status"] == "red")

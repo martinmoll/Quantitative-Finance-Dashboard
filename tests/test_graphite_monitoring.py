@@ -84,7 +84,7 @@ def test_view_config_selectbox_is_in_the_page_body():
     assert not at.exception, at.exception
 
 
-def _healthy_page(result_update, ff5=None):
+def _healthy_page(result_update, ff5=None, params_update=None):
     """Every alert green unless ``result_update`` or ``ff5`` makes one red."""
     df, result, predictions, params = _state()
     result = {**result, "ic": pd.Series(0.05, index=OOS),
@@ -93,7 +93,8 @@ def _healthy_page(result_update, ff5=None):
     at.session_state["df"] = df
     at.session_state["backtest_result"] = result
     at.session_state["backtest_predictions"] = predictions
-    at.session_state["backtest_params"] = {**params, "features": []}  # no OOD alert
+    at.session_state["backtest_params"] = {**params, "features": [],  # no OOD alert
+                                           **(params_update or {})}
     at.session_state["pinned_configs"] = []
     at.session_state["ff5_factors"] = ff5
     return at.run()
@@ -119,6 +120,18 @@ def test_factor_drift_ignores_the_market_beta():
     at = _healthy_page({"monthly_returns": book}, ff5)
     assert not at.exception, at.exception
     assert "Healthy" in _hero(at)
+
+
+def test_factor_drift_watches_the_market_beta_of_a_long_short_book():
+    """A long-short book is market-neutral by design. A market beta of 0.3
+    is a real risk, so Factor Drift is red although the style betas are 0."""
+    rng = np.random.default_rng(2)
+    ff5 = pd.DataFrame(rng.normal(0, 0.03, (len(MONTHS), 5)), index=MONTHS,
+                       columns=["Mkt-RF", "SMB", "HML", "RMW", "CMA"]).assign(RF=0.002)
+    book = (0.3 * ff5["Mkt-RF"]).shift(-1).loc[OOS]  # formation m earns m+1
+    at = _healthy_page({"monthly_returns": book}, ff5, {"strategy_type": "long_short"})
+    assert not at.exception, at.exception
+    assert "Watch" in _hero(at)  # one red alert
 
 
 def test_cash_months_do_not_count_as_a_stale_signal():
