@@ -49,6 +49,8 @@ def _select(
     K: int,
     max_per_sector: int | None = None,
     largest: bool = True,
+    keep: set | None = None,
+    hold_rank: int | None = None,
 ) -> pd.DataFrame:
     """The names one leg of the book holds, ranked by ``pred``.
 
@@ -73,19 +75,31 @@ def _select(
     number selected, so a short book is still weighted correctly — just more
     concentrated per name, which is what "not enough breadth" should look like
     rather than a silently breached cap.
+
+    With ``hold_rank``, the names in ``keep`` (held last month) that still rank
+    in the best ``hold_rank`` are taken first. New names fill the open places.
     """
-    if max_per_sector is None or "sector" not in df.columns:
+    if "sector" not in df.columns:
+        max_per_sector = None
+    if max_per_sector is None and not (keep and hold_rank):
         return df.nlargest(K, "pred") if largest else df.nsmallest(K, "pred")
 
     # Reproduces nlargest/nsmallest ordering exactly: a stable sort leaves ties
     # in original row order and puts NaN predictions last, as pandas does.
     pred = df["pred"].to_numpy(dtype=float)
     order = np.argsort(-pred if largest else pred, kind="mergesort")
+    walk = order
+    if keep and hold_rank:
+        stays = df["permno"].isin(keep).to_numpy()[order]
+        stays[hold_rank:] = False
+        walk = np.concatenate([order[stays], order[~stays]])
+    if max_per_sector is None:
+        return df.iloc[_in_order(walk[:K], order)]
     sectors = df["sector"].to_numpy(object)
 
     counts: dict[object, int] = {}
     picked: list[int] = []
-    for pos in order:
+    for pos in walk:
         if len(picked) >= K:
             break
         sec = sectors[pos]
@@ -97,7 +111,12 @@ def _select(
         counts[sec] = counts.get(sec, 0) + 1
         picked.append(pos)
 
-    return df.iloc[picked]
+    return df.iloc[_in_order(picked, order)]
+
+
+def _in_order(picked, order: np.ndarray) -> np.ndarray:
+    """The picked positions, best prediction first."""
+    return order[np.isin(order, picked)]
 
 
 def construct_portfolio(
@@ -110,18 +129,22 @@ def construct_portfolio(
     returns_history: pd.DataFrame | None = None,
     max_ivol_xs: float | None = None,
     max_per_sector: int | None = None,
+    hold_rank: int | None = None,
+    prev_book: pd.Series | None = None,
     **method_params,
 ) -> pd.DataFrame:
     df = _apply_vol_tilt(_apply_ivol_cap(predictions, max_ivol_xs), vol_tilt)
 
-    top = _select(df, K, max_per_sector, largest=True).copy()
+    top = _select(df, K, max_per_sector, largest=True,
+                  keep=_held(prev_book, 1.0), hold_rank=hold_rank).copy()
 
     if strategy_type == "long_short":
         # The legs get independent sector budgets. A shared budget would let
         # long Tech crowd out short Tech, but long and short the same sector is
         # a hedge, not a concentration — and it would make the answer depend on
         # which leg happens to be counted first.
-        bottom = _select(df, K_short, max_per_sector, largest=False).copy()
+        bottom = _select(df, K_short, max_per_sector, largest=False,
+                         keep=_held(prev_book, -1.0), hold_rank=hold_rank).copy()
         prev_short = method_params.pop("prev_weights_short", None)
         long_weights = _compute_weights(top, method, returns_history, **method_params)
         # A short earns -return, so the short leg is weighted on -pred: the most
@@ -298,6 +321,13 @@ def holdings_cov(permnos, returns_history: pd.DataFrame | None, month: str,
     return _get_cov_matrix(np.asarray(permnos), hist, len(permnos))
 
 
+def _held(prev_book: pd.Series | None, sign: float) -> set:
+    """The names on one side of last month's book: 1.0 for long, -1.0 for short."""
+    if prev_book is None:
+        return set()
+    return set(prev_book.index[sign * prev_book > 0])
+
+
 def _leg_reference(prev_weights: pd.Series, permnos, sign: float) -> np.ndarray | None:
     """Last month's weights of one leg's names, as a vector that sums to 1.
 
@@ -332,6 +362,7 @@ def build_portfolio_series(
     cost_bps: float = 10.0,
     max_ivol_xs: float | None = None,
     max_per_sector: int | None = None,
+    hold_rank: int | None = None,
     cov_window: int | None = 60,
     **method_params,
 ) -> dict:
@@ -353,6 +384,12 @@ def build_portfolio_series(
     estimator tried correlates *negatively* with next-month absolute return.
     Portfolio covariance on a ten-name book does not forecast this. Use
     ``diagnostics.effective_bets`` for that.
+
+    ``hold_rank`` keeps a name of last month's book while it still ranks in the
+    best ``hold_rank`` (for a short: the worst), after the ivol cap and the vol
+    tilt. The limit is at most half of the universe, so the two legs cannot hold
+    the same name. After a cash month the book is new. ``None`` selects the best
+    K again each month.
 
     ``regime_lookback`` gates on trailing SPY, so it cannot help either when a
     single theme unwinds inside a flat index: it was on throughout June and
@@ -402,6 +439,12 @@ def build_portfolio_series(
         else:
             ic_vals[m] = np.nan
 
+        hold_m = None
+        if hold_rank:
+            n = len(df_m)
+            other = max(K, K_short) if strategy_type == "long_short" else 0
+            hold_m = min(hold_rank, n // 2, n - other)
+
         mvo_prev = mvo_prev_short = None
         if method == "mvo" and prev_weights is not None:
             # _mvo_weights lines this vector up *positionally* against the
@@ -413,12 +456,16 @@ def build_portfolio_series(
             # reference: last month's long (or short) weight of the names in it.
             tilted = _apply_vol_tilt(df_m, vol_tilt)
             mvo_prev = _leg_reference(
-                prev_weights, _select(tilted, K, max_per_sector, largest=True)["permno"], 1.0,
+                prev_weights, _select(
+                    tilted, K, max_per_sector, largest=True,
+                    keep=_held(prev_weights, 1.0), hold_rank=hold_m)["permno"], 1.0,
             )
             if strategy_type == "long_short":
                 mvo_prev_short = _leg_reference(
                     prev_weights,
-                    _select(tilted, K_short, max_per_sector, largest=False)["permno"], -1.0,
+                    _select(
+                        tilted, K_short, max_per_sector, largest=False,
+                        keep=_held(prev_weights, -1.0), hold_rank=hold_m)["permno"], -1.0,
                 )
 
         # Point-in-time slice: at month m only returns realized up to and
@@ -438,6 +485,7 @@ def build_portfolio_series(
             # and df_m is already capped above. max_per_sector is a selection
             # rule rather than a filter, so it has to be forwarded here.
             max_per_sector=max_per_sector,
+            hold_rank=hold_m, prev_book=prev_weights,
             prev_weights=mvo_prev, prev_weights_short=mvo_prev_short, **method_params,
         )
 

@@ -213,6 +213,21 @@ with main_col:
         max_per_sector = st.slider("Max names per sector", min_value=1, max_value=max(K, 1),
                                    value=min(4, K), step=1) if sector_cap_on else None
 
+        hold_on = st.checkbox(
+            "Keep a stock while it stays in the top N", value=True,
+            help="A stock of last month's book stays while it still ranks in the top N. "
+                 "New names fill the open places. Shorts use the same rule at the bottom. "
+                 "N is at most half of the universe. After a cash month the book is new. "
+                 "Off: select the best K again each month. "
+                 "Measured at K=10, top 50, equal weight, no caps: turnover 65% to 41% a "
+                 "month (rolling 60) and 53% to 32% (expanding). Sharpe 0.68 to 0.67 and "
+                 "0.81 to 0.92: these differences can be chance. With score weight, "
+                 "turnover falls only about 5 to 7 points. With equal weight, the max "
+                 "drawdown was up to about 5 points deeper.",
+        )
+        hold_rank = st.slider("Keep while in the top", min_value=K, max_value=200,
+                              value=50, step=5) if hold_on else None
+
         cost_bps = st.slider(
             "Transaction cost (bps, one way)", min_value=0, max_value=50, value=10, step=5,
             help="Charged against realized returns every month, on the notional traded. "
@@ -274,7 +289,7 @@ with main_col:
             pred_key, K, vol_tilt, regime_lookback,
             strategy_key, K_short, construction_method, tc_bps=tc_bps,
             cost_bps=cost_bps, max_ivol_xs=max_ivol_xs,
-            max_per_sector=max_per_sector,
+            max_per_sector=max_per_sector, hold_rank=hold_rank,
         )
         portfolio = cache.get_portfolio(port_key)
 
@@ -286,7 +301,7 @@ with main_col:
                 market_monthly=market_monthly, tc_bps=tc_bps,
                 returns_history=st.session_state.get("returns_history"),
                 cost_bps=cost_bps, max_ivol_xs=max_ivol_xs,
-                max_per_sector=max_per_sector,
+                max_per_sector=max_per_sector, hold_rank=hold_rank,
             )
             cache.save_portfolio(port_key, portfolio)
 
@@ -300,7 +315,7 @@ with main_col:
             "features": available_features, "window_type": window_type,
             "oos_start": oos_start, "rolling_window": rolling_window,
             "cost_bps": cost_bps, "max_ivol_xs": max_ivol_xs,
-            "max_per_sector": max_per_sector,
+            "max_per_sector": max_per_sector, "hold_rank": hold_rank,
         }
         st.success("Backtest complete!")
         render_next_steps("model")

@@ -191,7 +191,7 @@ RULES = [
     {
         "title": "Top-K selection",
         "stage": "Selection",
-        "rule": "Hold the K names with the highest tilted score.",
+        "rule": "Hold the K names with the highest tilted score, after the names that the hold rule keeps.",
         "default": "K = 10, long-only",
         "control": "Page 3: slider \"K (stocks)\" and selectbox \"Strategy\"",
         "why": "K=10 holds only the picks with the highest conviction.",
@@ -212,6 +212,28 @@ RULES = [
                   "Sharpe 1.26 → 1.40, no cost to return.",
         "limits": "It does not move the max drawdown, which is a path over many months. "
                   "If there are too few sectors, the book holds fewer than K names.",
+        "code": "core.portfolio._select",
+    },
+    {
+        "title": "Keep a stock while it stays in the top N",
+        "stage": "Selection",
+        "rule": "A stock of last month's book stays while it still ranks in the top N. New names fill the "
+                "open places. Shorts use the same rule at the bottom. N is at most half of the universe. "
+                "After a cash month the book is new.",
+        "default": "On, top 50",
+        "control": "Page 3: checkbox \"Keep a stock while it stays in the top N\" and slider "
+                   "\"Keep while in the top\"",
+        "why": "A stock that falls from rank 10 to rank 12 is still a good pick. "
+               "To sell it costs money and gains little.",
+        "effect": f"{LIVE.capitalize()} (HGB tier 2, retrain 6, OOS 2016-07, K=10, no caps), top 50 against "
+                  "a new top 10 each month. "
+                  "Equal weight, rolling 60 months: Sharpe 0.68 → 0.67, turnover 65% → 41% a month. "
+                  "Equal weight, expanding, learning rate 0.02: Sharpe 0.81 → 0.92, turnover 53% → 32%. "
+                  "Score weight: Sharpe 0.73 → 0.70 and 0.82 → 0.85. Turnover falls only about 5 to 7 points, "
+                  "because the weights still change each month. "
+                  "The Sharpe differences are small enough to be chance. The lower turnover is the reliable effect.",
+        "limits": "With equal weight, the max drawdown was up to about 5 points deeper "
+                  "(both caps, expanding: −25.5% → −30.6%).",
         "code": "core.portfolio._select",
     },
     # --- Weights ---

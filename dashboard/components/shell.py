@@ -206,6 +206,7 @@ _RAIL_ROWS = [
     ("REGIME LOOKBACK", lambda p: p.get("regime_lookback")),
     ("MAX IVOL", lambda p: p.get("max_ivol_xs")),
     ("MAX / SECTOR", lambda p: p.get("max_per_sector")),
+    ("KEEP IN TOP", lambda p: p.get("hold_rank")),
     ("COST BPS", lambda p: p.get("cost_bps")),
 ]
 

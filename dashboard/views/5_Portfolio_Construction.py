@@ -116,6 +116,7 @@ for m in selected_methods:
         # the main result: uncapped and at the default cost.
         max_ivol_xs=params.get("max_ivol_xs"),
         max_per_sector=params.get("max_per_sector"),
+        hold_rank=params.get("hold_rank"),
         cost_bps=params.get("cost_bps", 10.0),
     )
     method_results[m] = port

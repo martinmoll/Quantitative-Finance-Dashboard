@@ -196,7 +196,7 @@ def test_rules_rail_shows_run_settings_or_no_run():
         "model_name": "HGB", "features": ["a", "b", "c"], "window_type": "rolling",
         "rolling_window": 60, "retrain_freq": 12, "K": 10, "K_short": 10,
         "construction_method": "equal_weight", "vol_tilt": 0.05, "regime_lookback": 6,
-        "max_ivol_xs": None, "max_per_sector": 4, "cost_bps": 10.0,
+        "max_ivol_xs": None, "max_per_sector": 4, "hold_rank": 45, "cost_bps": 10.0,
     }
     at.run()
     text = _text(at)
@@ -205,6 +205,7 @@ def test_rules_rail_shows_run_settings_or_no_run():
     for shown in ("HGB", "rolling 60m", "equal_weight", "10.0", "—"):
         assert shown in text
     assert ">3<" in text and ">4<" in text  # three features, four per sector
+    assert "KEEP IN TOP" in text and ">45<" in text
 
 
 def test_shell_rules_outrank_the_graphite_page_rules():
