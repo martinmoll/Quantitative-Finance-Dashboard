@@ -17,6 +17,13 @@ def fetch_prices(
     period: str = "3y",
     progress_callback=None,
 ) -> pd.DataFrame:
+    """Daily prices with (ticker, field) columns.
+
+    "Close" is adjusted for splits and dividends: use it for returns.
+    "Unadj Close" is adjusted for splits only: use it for market cap and price
+    level. Dividends paid after a date lower the "Close" of that date, so
+    "Close" contains future data as a price level.
+    """
     ensure_cache_dirs()
     batches = [
         tickers[i : i + PRICE_BATCH_SIZE]
@@ -34,12 +41,15 @@ def fetch_prices(
                 period=period,
                 interval="1d",
                 group_by="ticker",
-                auto_adjust=True,
+                auto_adjust=False,
                 threads=True,
                 progress=False,
             )
             if df is not None and not df.empty:
-                all_frames.append(df)
+                all_frames.append(df.rename(
+                    columns={"Close": "Unadj Close", "Adj Close": "Close"},
+                    level=1,
+                ))
         except Exception as e:
             logger.warning(f"Batch {idx + 1} failed: {e}")
 

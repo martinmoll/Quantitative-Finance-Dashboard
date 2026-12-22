@@ -26,7 +26,7 @@ def dataset_fingerprint(df: pd.DataFrame) -> str:
 
     Predictions are only valid for the exact panel they were computed on, so
     the fingerprint must change whenever the universe (permno set) or the data
-    (row count, month range) changes. Without this the cache would silently
+    (rows, months or any value) changes. Without this the cache would silently
     serve predictions from a previous dataset after a rebuild or universe
     switch — the permnos would no longer match the loaded panel.
     """
@@ -34,8 +34,8 @@ def dataset_fingerprint(df: pd.DataFrame) -> str:
         'n_rows': int(len(df)),
         'permnos': sorted(int(p) for p in df['permno'].unique()),
         'months': sorted(str(m) for m in df['ym'].unique()),
-        # A rebuild that only adds the index join dates keeps the same rows.
-        'n_before_index': int((df['in_sp500'] == 0).sum()) if 'in_sp500' in df.columns else 0,
+        # A rebuild can change only the values: same rows, stocks and months.
+        'content': int(pd.util.hash_pandas_object(df, index=False).sum()),
     }, sort_keys=True)
     return hashlib.sha256(raw.encode()).hexdigest()[:16]
 
@@ -71,7 +71,7 @@ def prediction_key(model_type, model_params, retrain_every, feature_cols=None, w
     })
 
 
-def portfolio_key(pred_key, K, vol_tilt, regime_lookback, strategy_type="long_only", K_short=10, construction_method="equal_weight", tc_bps=0.0, cost_bps=10.0, max_ivol_xs=None, max_per_sector=None, cov_window=60):
+def portfolio_key(pred_key, K, vol_tilt, regime_lookback, strategy_type="long_only", K_short=10, construction_method="equal_weight", tc_bps=0.0, cost_bps=10.0, max_ivol_xs=None, max_per_sector=None, cov_window=60, hold_rank=None):
     return _make_key({
         # Bump when weight construction changes in a way the other key fields
         # cannot express. v2: ERC/MVO now receive a real point-in-time
@@ -96,6 +96,7 @@ def portfolio_key(pred_key, K, vol_tilt, regime_lookback, strategy_type="long_on
         'cost_bps': cost_bps,
         'max_ivol_xs': max_ivol_xs,
         'max_per_sector': max_per_sector,
+        'hold_rank': hold_rank,
         # v3 of the MVO turnover reference: it used to rank on the untilted
         # pred, so at any vol_tilt > 0 the penalty priced names the book did not
         # hold. Cached MVO entries from before that are wrong.

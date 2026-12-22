@@ -1,5 +1,6 @@
 import numpy as np
 import pandas as pd
+import pytest
 from core.portfolio import construct_portfolio, build_portfolio_series, net_returns_at_cost
 
 
@@ -751,3 +752,82 @@ def test_holdings_cov_uses_the_last_60_months_up_to_the_holdings_month():
     hist.iloc[:12] = [9.0, 9.0]  # older than the 60-month window
     cov = holdings_cov([1, 2], hist, months[71])
     np.testing.assert_allclose(cov, hist.iloc[12:].cov().to_numpy())
+
+
+# --- Hold rule: keep a stock while it stays in the top N ---
+
+def _ranked_month(order, sector=None):
+    """A month where ``order`` lists the permnos from best to worst."""
+    n = len(order)
+    return pd.DataFrame({
+        "permno": order, "pred": np.linspace(1.0, -1.0, n), "y_raw": 0.01,
+        "vol_12m_xs": 1.0, "sector": sector or [f"S{p}" for p in order],
+    })
+
+
+def _books(months, **kwargs):
+    preds = {f"2020-{i + 1:02d}": m for i, m in enumerate(months)}
+    kw = dict(K=2, vol_tilt=0.0, regime_lookback=0, cost_bps=10.0)
+    return build_portfolio_series(preds, **{**kw, **kwargs})
+
+
+def _names(result, month, side="long"):
+    h = result["holdings"][month]
+    return set(h.loc[h["side"] == side, "permno"])
+
+
+def test_hold_rule_keeps_a_stock_until_it_leaves_the_top_n():
+    first = _ranked_month([1, 2, 3, 4, 5, 6, 7, 8, 9, 10])
+    # 1 falls to rank 4 (stays in the top 4), 2 falls to rank 5 (sold).
+    second = _ranked_month([3, 4, 5, 1, 2, 6, 7, 8, 9, 10])
+    out = _books([first, second], hold_rank=4)
+    assert _names(out, "2020-01") == {1, 2}
+    assert _names(out, "2020-02") == {1, 3}
+    assert out["turnover"]["2020-02"] == pytest.approx(0.5)
+    assert _names(_books([first, second]), "2020-02") == {3, 4}
+
+
+def test_hold_rule_never_keeps_a_stock_from_the_lower_half():
+    first = _ranked_month([1, 2, 3, 4, 5, 6])
+    second = _ranked_month([3, 4, 1, 2, 5, 6])  # 1 is rank 3 of 6, 2 is rank 4
+    assert _names(_books([first, second], hold_rank=50), "2020-02") == {1, 3}
+
+
+def test_hold_rule_obeys_the_sector_cap():
+    first = _ranked_month([1, 2, 3, 4, 5, 6, 7, 8], sector=list("ABCDEFGH"))
+    second = _ranked_month([3, 4, 1, 2, 5, 6, 7, 8], sector=list("CDAAEFGH"))
+    out = _books([first, second], hold_rank=4, max_per_sector=1)
+    assert _names(out, "2020-02") == {1, 3}
+
+
+def test_hold_rule_starts_new_after_a_cash_month():
+    """Nothing is held in cash, so there is nothing to keep."""
+    first = _ranked_month([1, 2, 3, 4, 5, 6, 7, 8])
+    third = _ranked_month([3, 4, 1, 2, 5, 6, 7, 8])
+    out = _books([first, first.head(3), third], hold_rank=4)
+    assert out["cash"]["2020-02"]
+    assert _names(out, "2020-03") == {3, 4}
+
+
+def test_hold_rule_long_short_keeps_each_side_and_never_holds_a_name_twice():
+    first = _ranked_month([1, 2, 3, 4, 5, 6, 7, 8, 9, 10])
+    # Long 1 falls to rank 4 of 10, short 10 rises to rank 7: both stay.
+    second = _ranked_month([3, 4, 5, 1, 6, 2, 10, 7, 9, 8])
+    out = _books([first, second], hold_rank=50, strategy_type="long_short", K_short=2)
+    assert _names(out, "2020-02") == {1, 3}
+    assert _names(out, "2020-02", "short") == {9, 10}
+
+    # Unequal legs that use the full universe.
+    a, b = _ranked_month([1, 2, 3, 4, 5]), _ranked_month([5, 4, 3, 2, 1])
+    held = _books([a, b], hold_rank=50, strategy_type="long_short", K=3, K_short=2)
+    assert not _names(held, "2020-02") & _names(held, "2020-02", "short")
+
+
+@pytest.mark.parametrize("method", ["equal_weight", "score_weight", "inverse_vol", "erc", "mvo"])
+def test_hold_rule_selects_the_same_book_for_every_method(method):
+    rng = np.random.default_rng(0)
+    months = [_ranked_month(list(rng.permutation(np.arange(1, 9)))) for _ in range(4)]
+    base = _books(months[:2], hold_rank=4)
+    out = _books(months[:2], hold_rank=4, method=method, tc_bps=10.0)
+    assert _names(out, "2020-02") == _names(base, "2020-02")
+    assert out["holdings"]["2020-02"]["weight"].sum() == pytest.approx(1.0)

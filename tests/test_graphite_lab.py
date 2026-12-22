@@ -10,6 +10,7 @@ from streamlit.testing.v1 import AppTest
 PAGE = str(Path(__file__).parent.parent / "dashboard" / "views" / "3_Alpha_Model_Lab.py")
 NAVY_HEX = ["#0B375D", "#4FC3E8", "#AFC6DD", "#7C97B4", "#1C6299", "#195379"]
 MONTHS = [f"{y}-{m:02d}" for y in range(2008, 2020) for m in range(1, 13)]
+HOLD_BOX = "Keep a stock while it stays in the top N"
 
 
 def _df():
@@ -93,6 +94,40 @@ def test_rules_rail_shows_the_new_run_after_run_backtest(tmp_path, monkeypatch):
     rail = next(m.value for m in at.markdown if "RULES IN FORCE" in m.value)
     assert "NO RUN" not in rail
     assert "Ridge" in rail
+
+
+def test_hold_rule_reaches_the_run_and_the_cache_key(tmp_path, monkeypatch):
+    """With the box on, the slider value goes into the run. With the box off, the
+    same page makes a different book, not the cached one."""
+    import cache_manager
+    monkeypatch.setattr(cache_manager, "PRED_DIR", tmp_path / "predictions")
+    monkeypatch.setattr(cache_manager, "PORT_DIR", tmp_path / "portfolios")
+    at = _page(_feature_df())
+    next(s for s in at.selectbox if s.label == "Model").set_value("Ridge")
+    next(b for b in at.button if b.label == "Run Backtest").click()
+    at.run()
+
+    assert not at.exception, at.exception
+    assert at.session_state["backtest_params"]["hold_rank"] == 50
+    kept = at.session_state["backtest_result"]["turnover"].mean()
+
+    next(c for c in at.checkbox if c.label == HOLD_BOX).uncheck()
+    next(b for b in at.button if b.label == "Run Backtest").click()
+    at.run()
+
+    assert not at.exception, at.exception
+    assert at.session_state["backtest_params"]["hold_rank"] is None
+    assert not [s for s in at.slider if s.label == "Keep while in the top"]
+    assert kept < at.session_state["backtest_result"]["turnover"].mean()
+
+
+def test_hold_slider_is_valid_at_the_largest_book():
+    at = _page(_df())
+    next(s for s in at.slider if s.label == "K (stocks)").set_value(50).run()
+
+    assert not at.exception, at.exception
+    hold = next(s for s in at.slider if s.label == "Keep while in the top")
+    assert (hold.min, hold.value, hold.max) == (50, 50, 200)
 
 
 @pytest.mark.parametrize("in_sp500", [None, 1], ids=["no-column", "all-ones"])

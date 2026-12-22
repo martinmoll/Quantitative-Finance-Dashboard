@@ -51,3 +51,10 @@ def test_fingerprint_changes_when_index_join_dates_are_added():
     old = pd.DataFrame({"permno": [1, 2], "ym": ["2020-01"] * 2, "in_sp500": [1, 1]})
     new = old.assign(in_sp500=[1, 0])
     assert cache.dataset_fingerprint(old) != cache.dataset_fingerprint(new)
+
+
+def test_fingerprint_changes_when_only_a_feature_value_changes():
+    """A rebuild with corrected features has the same rows, stocks and months."""
+    old = _panel([1, 2]).assign(log_me_xs=0.0)
+    new = old.assign(log_me_xs=[0.0] * 5 + [1.0])
+    assert cache.dataset_fingerprint(old) != cache.dataset_fingerprint(new)

@@ -32,6 +32,24 @@ RULES = [
         "code": "pipeline.features.fundamental_features.compute_fundamental_features",
     },
     {
+        "title": "Market cap of the same month",
+        "stage": "Features",
+        "rule": "The market cap of month m is the month-end price times the last share count that was "
+                "public at that time. Size, turnover and the value ratios (bm, ep, cfp, sp) use it.",
+        "default": "Always on",
+        "control": "None on page 3. Built in the data pipeline.",
+        "why": "Today's share count and today's market cap are not known in month m. "
+               "They put later share issues, buybacks and dividends into the size of old months.",
+        "effect": f"{LIVE.capitalize()} (HGB tier 2, OOS 2016-07, 124 months). "
+                  "Rolling 60 months: Sharpe 0.70 to 0.73, or 0.78 to 0.70 with both caps. "
+                  "Expanding, learning rate 0.02: Sharpe 0.98 to 0.82, or 0.99 to 0.72 with both caps.",
+        "limits": "Yahoo has share counts from about October 2015 for most stocks. Before that, "
+                  "size and turnover are empty. Yahoo has only about five quarters of statements, so "
+                  "the value ratios are empty before 2025. Some old counts are wrong, for example "
+                  "when a company took the ticker of a different company.",
+        "code": "pipeline.features.shares.shares_on_price_basis",
+    },
+    {
         "title": "Lagged peer momentum features",
         "stage": "Features",
         "rule": "Group momentum features (sector, size group, value group, sector leader) "
@@ -173,7 +191,7 @@ RULES = [
     {
         "title": "Top-K selection",
         "stage": "Selection",
-        "rule": "Hold the K names with the highest tilted score.",
+        "rule": "Hold the K names with the highest tilted score, after the names that the hold rule keeps.",
         "default": "K = 10, long-only",
         "control": "Page 3: slider \"K (stocks)\" and selectbox \"Strategy\"",
         "why": "K=10 holds only the picks with the highest conviction.",
@@ -194,6 +212,28 @@ RULES = [
                   "Sharpe 1.26 → 1.40, no cost to return.",
         "limits": "It does not move the max drawdown, which is a path over many months. "
                   "If there are too few sectors, the book holds fewer than K names.",
+        "code": "core.portfolio._select",
+    },
+    {
+        "title": "Keep a stock while it stays in the top N",
+        "stage": "Selection",
+        "rule": "A stock of last month's book stays while it still ranks in the top N. New names fill the "
+                "open places. Shorts use the same rule at the bottom. N is at most half of the universe. "
+                "After a cash month the book is new.",
+        "default": "On, top 50",
+        "control": "Page 3: checkbox \"Keep a stock while it stays in the top N\" and slider "
+                   "\"Keep while in the top\"",
+        "why": "A stock that falls from rank 10 to rank 12 is still a good pick. "
+               "To sell it costs money and gains little.",
+        "effect": f"{LIVE.capitalize()} (HGB tier 2, retrain 6, OOS 2016-07, K=10, no caps), top 50 against "
+                  "a new top 10 each month. "
+                  "Equal weight, rolling 60 months: Sharpe 0.68 → 0.67, turnover 65% → 41% a month. "
+                  "Equal weight, expanding, learning rate 0.02: Sharpe 0.81 → 0.92, turnover 53% → 32%. "
+                  "Score weight: Sharpe 0.73 → 0.70 and 0.82 → 0.85. Turnover falls only about 5 to 7 points, "
+                  "because the weights still change each month. "
+                  "The Sharpe differences are small enough to be chance. The lower turnover is the reliable effect.",
+        "limits": "With equal weight, the max drawdown was up to about 5 points deeper "
+                  "(both caps, expanding: −25.5% → −30.6%).",
         "code": "core.portfolio._select",
     },
     # --- Weights ---

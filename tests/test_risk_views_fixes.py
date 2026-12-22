@@ -60,6 +60,21 @@ def test_compare_methods_charges_the_cost_once():
     assert not {"SR", "Ann Return", "MDD"} & set(table.columns)
 
 
+def test_compare_methods_uses_the_hold_rule_of_the_run():
+    preds = _predictions()
+    at = _page5(preds, params={**PARAMS, "hold_rank": 20})
+    assert not at.exception, at.exception
+
+    table = next(d.value for d in at.dataframe if "Net SR" in d.value.columns)
+    shown = table.loc["equal_weight", "Gross SR"]
+    kept, new = (
+        f"{compute_performance_metrics(build_portfolio_series(preds, K=10, hold_rank=h)['monthly_returns_gross'])['SR']:.2f}"
+        for h in (20, None)
+    )
+    assert kept != new
+    assert shown == kept
+
+
 def _risk_values(at, title_part):
     for chart in at.get("plotly_chart"):
         spec = json.loads(chart.proto.spec)
