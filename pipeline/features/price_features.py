@@ -25,13 +25,21 @@ def complete_month_ends(daily: pd.Series) -> pd.Series:
 def compute_price_features(
     prices: pd.DataFrame,
     market_daily: pd.Series,
-    shares_outstanding: dict[str, float],
+    share_history: dict[str, pd.Series],
     dividends: dict[str, pd.Series] | None = None,
 ) -> pd.DataFrame:
+    """Price features per ticker and month.
+
+    ``share_history`` has the share counts by public date, on the split basis
+    of the price (see ``shares_on_price_basis``). Month m uses the last count
+    that is public on its last trading day. With no count, size is NaN.
+    Returns use "Close". Size, price level and yield use "Unadj Close".
+    """
     tickers = prices.columns.get_level_values(0).unique()
     if market_daily.index.tz is not None:
         market_daily = market_daily.tz_localize(None)
     market_ret = market_daily.pct_change()
+    no_counts = pd.Series(dtype=float, index=pd.DatetimeIndex([]))
     all_rows = []
 
     for ticker in tickers:
@@ -51,12 +59,16 @@ def compute_price_features(
         daily_ret = close.pct_change()
 
         month_ends = complete_month_ends(close).dropna()
-        shares = shares_outstanding.get(ticker, np.nan)
+        share_counts = share_history.get(ticker, no_counts)
 
         for i in range(len(month_ends)):
             me_date = month_ends.index[i]
             ym = me_date.strftime("%Y-%m")
             me_price = month_ends.iloc[i]
+            last_day = close.index[close.index <= me_date][-1]
+            unadj_price = df["Unadj Close"].loc[last_day]
+            public = share_counts[share_counts.index <= last_day]
+            shares = public.iloc[-1] if len(public) > 0 else np.nan
 
             mask_12m = (close.index <= me_date) & (
                 close.index > me_date - pd.DateOffset(months=12)
@@ -94,21 +106,16 @@ def compute_price_features(
                         residuals = aligned["stock"] - row["beta"] * aligned["market"]
                         row["ivol"] = residuals.std() * np.sqrt(252)
 
-            if not np.isnan(shares) and shares > 0:
-                me_val = me_price * shares
-                row["log_me"] = np.log(me_val) if me_val > 0 else np.nan
-                row["me"] = me_val
-                row["prc_abs"] = abs(me_price)
-            else:
-                row["log_me"] = np.nan
-                row["me"] = np.nan
-                row["prc_abs"] = abs(me_price)
+            me_val = unadj_price * shares
+            row["log_me"] = np.log(me_val) if me_val > 0 else np.nan
+            row["me"] = me_val
+            row["prc_abs"] = abs(unadj_price)
 
             vol_month = volume[
                 (volume.index <= me_date)
                 & (volume.index > me_date - pd.DateOffset(months=1))
             ]
-            if len(vol_month) > 0 and not np.isnan(shares) and shares > 0:
+            if len(vol_month) > 0:
                 row["turnover"] = vol_month.mean() / shares
 
             if len(close_12m) > 0:
@@ -126,8 +133,8 @@ def compute_price_features(
                     & (div_series.index > me_date - pd.DateOffset(months=12))
                 ]
                 div_sum = div_12m.sum()
-                if me_price > 0:
-                    row["dp_ratio"] = div_sum / me_price
+                if unadj_price > 0:
+                    row["dp_ratio"] = div_sum / unadj_price
 
             _add_technicals(row, close, volume, me_date)
 

@@ -32,6 +32,24 @@ RULES = [
         "code": "pipeline.features.fundamental_features.compute_fundamental_features",
     },
     {
+        "title": "Market cap of the same month",
+        "stage": "Features",
+        "rule": "The market cap of month m is the month-end price times the last share count that was "
+                "public at that time. Size, turnover and the value ratios (bm, ep, cfp, sp) use it.",
+        "default": "Always on",
+        "control": "None on page 3. Built in the data pipeline.",
+        "why": "Today's share count and today's market cap are not known in month m. "
+               "They put later share issues, buybacks and dividends into the size of old months.",
+        "effect": f"{LIVE.capitalize()} (HGB tier 2, OOS 2016-07, 124 months). "
+                  "Rolling 60 months: Sharpe 0.70 to 0.73, or 0.78 to 0.70 with both caps. "
+                  "Expanding, learning rate 0.02: Sharpe 0.98 to 0.82, or 0.99 to 0.72 with both caps.",
+        "limits": "Yahoo has share counts from about October 2015 for most stocks. Before that, "
+                  "size and turnover are empty. Yahoo has only about five quarters of statements, so "
+                  "the value ratios are empty before 2025. Some old counts are wrong, for example "
+                  "when a company took the ticker of a different company.",
+        "code": "pipeline.features.shares.shares_on_price_basis",
+    },
+    {
         "title": "Lagged peer momentum features",
         "stage": "Features",
         "rule": "Group momentum features (sector, size group, value group, sector leader) "

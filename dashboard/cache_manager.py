@@ -26,7 +26,7 @@ def dataset_fingerprint(df: pd.DataFrame) -> str:
 
     Predictions are only valid for the exact panel they were computed on, so
     the fingerprint must change whenever the universe (permno set) or the data
-    (row count, month range) changes. Without this the cache would silently
+    (rows, months or any value) changes. Without this the cache would silently
     serve predictions from a previous dataset after a rebuild or universe
     switch — the permnos would no longer match the loaded panel.
     """
@@ -34,8 +34,8 @@ def dataset_fingerprint(df: pd.DataFrame) -> str:
         'n_rows': int(len(df)),
         'permnos': sorted(int(p) for p in df['permno'].unique()),
         'months': sorted(str(m) for m in df['ym'].unique()),
-        # A rebuild that only adds the index join dates keeps the same rows.
-        'n_before_index': int((df['in_sp500'] == 0).sum()) if 'in_sp500' in df.columns else 0,
+        # A rebuild can change only the values: same rows, stocks and months.
+        'content': int(pd.util.hash_pandas_object(df, index=False).sum()),
     }, sort_keys=True)
     return hashlib.sha256(raw.encode()).hexdigest()[:16]
 

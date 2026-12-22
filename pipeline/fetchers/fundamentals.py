@@ -1,4 +1,4 @@
-"""Per-ticker quarterly financials from yfinance."""
+"""Per-ticker quarterly financials and share count history from yfinance."""
 
 import time
 import logging
@@ -24,8 +24,20 @@ def _fetch_one_ticker(ticker: str) -> dict | None:
             info = t.info or {}
             sector = info.get("sector", "Unknown")
             industry = info.get("industry", "Unknown")
-            shares = info.get("sharesOutstanding", None)
-            market_cap = info.get("marketCap", None)
+
+            history = t.history(period="max")
+            if history.empty:
+                # The download failed. "No splits" would give a wrong market cap.
+                raise RuntimeError("no price history for the splits")
+            splits = history["Stock Splits"]
+            splits = splits[splits != 0]
+
+            # Raw counts by the date they became public. None: Yahoo has none,
+            # or yfinance hid a connection error.
+            try:
+                share_counts = t.get_shares_full(start="2000-01-01")
+            except IndexError:  # yfinance raises it when Yahoo has no result
+                share_counts = None
 
             try:
                 divs = t.dividends
@@ -38,8 +50,8 @@ def _fetch_one_ticker(ticker: str) -> dict | None:
                 "cashflow": cashflow,
                 "sector": sector,
                 "industry": industry,
-                "shares_outstanding": shares,
-                "market_cap": market_cap,
+                "share_counts": share_counts,
+                "splits": splits,
                 "dividends": divs,
             }
         except Exception as e:
@@ -104,8 +116,6 @@ def _save_fundamental_cache(ticker: str, data: dict):
         "ticker": ticker,
         "sector": data["sector"],
         "industry": data["industry"],
-        "shares_outstanding": data["shares_outstanding"],
-        "market_cap": data["market_cap"],
     }
     meta_path = FUNDAMENTALS_CACHE / f"{ticker}_meta.parquet"
     pd.DataFrame([meta]).to_parquet(meta_path, index=False)

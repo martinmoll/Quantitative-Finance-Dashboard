@@ -8,7 +8,13 @@ from pipeline.config import REPORTING_LAG_MONTHS
 
 def compute_fundamental_features(
     fundamentals: dict[str, dict],
+    market_caps: pd.DataFrame,
 ) -> pd.DataFrame:
+    """Fundamental features per ticker and month.
+
+    ``market_caps`` has the columns ticker, ym and me. The value ratios divide
+    the latest public figure by the ``me`` of the same month.
+    """
     all_rows = []
 
     for ticker, data in fundamentals.items():
@@ -19,7 +25,6 @@ def compute_fundamental_features(
         inc = data.get("income", {})
         bal = data.get("balance", {})
         cf = data.get("cashflow", {})
-        mcap = data.get("market_cap", np.nan)
 
         n_q = len(quarters)
         prev_sue = np.nan
@@ -50,11 +55,11 @@ def compute_fundamental_features(
             gp_ttm = _ttm(inc, "GrossProfit", i)
             ocf_ttm = _ttm(cf, "OperatingCashFlow", i)
 
-            if mcap and mcap > 0:
-                row["bm"] = _safe_div(equity, mcap)
-                row["ep"] = _safe_div(ni_ttm, mcap)
-                row["cfp"] = _safe_div(ocf_ttm, mcap)
-                row["sp"] = _safe_div(rev_ttm, mcap)
+            # Numerators only. _divide_by_market_cap makes them ratios.
+            row["bm"] = np.nan if equity is None else equity
+            row["ep"] = ni_ttm
+            row["cfp"] = ocf_ttm
+            row["sp"] = rev_ttm
 
             if total_assets and total_assets > 0:
                 row["gpa"] = _safe_div(gp_ttm, total_assets)
@@ -184,7 +189,26 @@ def compute_fundamental_features(
 
             all_rows.append(row)
 
-    return _carry_between_filings(pd.DataFrame(all_rows))
+    rows = _carry_between_filings(pd.DataFrame(all_rows))
+    return _divide_by_market_cap(rows, market_caps)
+
+
+def _divide_by_market_cap(
+    rows: pd.DataFrame, market_caps: pd.DataFrame
+) -> pd.DataFrame:
+    """Divide the value numerators by the market cap of the same month.
+
+    Do this after the carry: the market cap changes each month between filings.
+    A month without a market cap gets NaN.
+    """
+    if rows.empty:
+        return rows
+    me = rows[["ticker", "ym"]].merge(
+        market_caps[["ticker", "ym", "me"]], on=["ticker", "ym"], how="left"
+    )["me"]
+    for col in ["bm", "ep", "cfp", "sp"]:
+        rows[col] = rows[col] / me
+    return rows
 
 
 # A quarterly filer publishes every three months, so a filing is the newest

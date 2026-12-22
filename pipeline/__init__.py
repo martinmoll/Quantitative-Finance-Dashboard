@@ -35,6 +35,7 @@ def run_pipeline(
     from pipeline.fetchers.factors import fetch_factors
     from pipeline.fetchers.market import fetch_market_daily, fetch_capm_factors
     from pipeline.fetchers.macro import fetch_macro
+    from pipeline.features.shares import shares_on_price_basis
     from pipeline.features.price_features import compute_price_features
     from pipeline.features.fundamental_features import compute_fundamental_features
     from pipeline.features.peer_features import compute_peer_features
@@ -112,18 +113,32 @@ def run_pipeline(
         industries = {}
         divs = {}
         for t, data in fund_data.items():
-            shares[t] = data.get("shares_outstanding") or 0
+            history = shares_on_price_basis(
+                data.get("share_counts"), data.get("splits"))
+            if not history.empty:
+                shares[t] = history
             sectors[t] = data.get("sector", "Unknown")
             industries[t] = data.get("industry", "Unknown")
             d = data.get("dividends")
             if d is not None and len(d) > 0:
                 divs[t] = d
 
+        n_missing = sum(t not in shares for t in tickers)
+        if n_missing:
+            logger.warning(
+                f"{n_missing} of {len(tickers)} tickers have no share history: "
+                "their size and value features are empty"
+            )
+
         price_feats = compute_price_features(prices, market_daily, shares, divs)
 
         _report("features", "Computing fundamental features...")
         fund_input = _build_fund_input(fund_data)
-        fund_feats = compute_fundamental_features(fund_input) if fund_input else pd.DataFrame()
+        fund_feats = (
+            compute_fundamental_features(fund_input, price_feats[["ticker", "ym", "me"]])
+            if fund_input
+            else pd.DataFrame()
+        )
 
         if not fund_feats.empty:
             merge_cols = [c for c in fund_feats.columns
@@ -195,7 +210,6 @@ def _build_fund_input(fund_data: dict) -> dict:
             "income": _stmt_to_dict(data["income"], quarters),
             "balance": _safe_stmt("balance"),
             "cashflow": _safe_stmt("cashflow"),
-            "market_cap": data.get("market_cap", 0),
         }
     return fund_input
 

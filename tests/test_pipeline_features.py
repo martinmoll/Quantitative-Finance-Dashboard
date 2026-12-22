@@ -9,6 +9,17 @@ from pipeline.features.peer_features import compute_peer_features
 from pipeline.features.macro_features import compute_macro_features
 
 
+def _constant_shares(count):
+    return pd.Series([float(count)], index=pd.DatetimeIndex(["2015-10-01"]))
+
+
+def _caps(me=1000.0, tickers=("AAA",)):
+    """The same market cap in each month, for tests that do not examine it."""
+    months = pd.period_range("2020-01", "2026-12", freq="M").strftime("%Y-%m")
+    return pd.DataFrame([{"ticker": t, "ym": ym, "me": me}
+                         for t in tickers for ym in months])
+
+
 @pytest.fixture
 def synthetic_daily_prices():
     np.random.seed(42)
@@ -24,6 +35,7 @@ def synthetic_daily_prices():
             "High": price * (1 + np.abs(np.random.randn(len(dates)) * 0.01)),
             "Low": price * (1 - np.abs(np.random.randn(len(dates)) * 0.01)),
             "Close": price,
+            "Unadj Close": price,
             "Volume": volume,
         }, index=dates)
 
@@ -42,11 +54,11 @@ def synthetic_market_daily(synthetic_daily_prices):
 @pytest.fixture
 def synthetic_shares():
     return {
-        "AAPL": 15_000_000_000,
-        "MSFT": 7_500_000_000,
-        "GOOG": 6_000_000_000,
-        "AMZN": 10_300_000_000,
-        "META": 2_500_000_000,
+        "AAPL": _constant_shares(15_000_000_000),
+        "MSFT": _constant_shares(7_500_000_000),
+        "GOOG": _constant_shares(6_000_000_000),
+        "AMZN": _constant_shares(10_300_000_000),
+        "META": _constant_shares(2_500_000_000),
     }
 
 
@@ -112,11 +124,10 @@ def test_fundamental_features_shape():
             "cashflow": {
                 "OperatingCashFlow": np.random.uniform(10e9, 30e9, n),
             },
-            "market_cap": np.random.uniform(1e12, 3e12),
             "quarters": quarters,
         }
 
-    result = compute_fundamental_features(data)
+    result = compute_fundamental_features(data, _caps(2e12, tickers))
     assert isinstance(result, pd.DataFrame)
     assert "ticker" in result.columns
     assert "ym" in result.columns
@@ -146,12 +157,11 @@ def test_fundamental_features_value_ratios():
             "cashflow": {
                 "OperatingCashFlow": [25e9] * 5,
             },
-            "market_cap": 2e12,
             "quarters": quarters,
         }
     }
 
-    result = compute_fundamental_features(data)
+    result = compute_fundamental_features(data, _caps(2e12, ["TEST"]))
     for col in ["bm", "ep", "cfp", "sp"]:
         assert col in result.columns
         valid = result[col].dropna()
@@ -200,10 +210,9 @@ def test_fundamentals_apply_reporting_lag():
             "balance": {"TotalAssets": [500.0, 510.0],
                         "TotalEquityGrossMinorityInterest": [200.0, 210.0]},
             "cashflow": {"OperatingCashFlow": [15.0, 16.0]},
-            "market_cap": 1000.0,
         }
     }
-    out = compute_fundamental_features(fundamentals)
+    out = compute_fundamental_features(fundamentals, _caps())
     yms = set(out["ym"])
     expected = (pd.Timestamp("2020-03-31")
                 + pd.DateOffset(months=REPORTING_LAG_MONTHS)).strftime("%Y-%m")
@@ -221,7 +230,6 @@ def _two_quarter_filer():
             "balance": {"TotalAssets": [500.0, 510.0],
                         "TotalEquityGrossMinorityInterest": [200.0, 210.0]},
             "cashflow": {"OperatingCashFlow": [15.0, 16.0]},
-            "market_cap": 1000.0,
         }
     }
 
@@ -232,7 +240,7 @@ def test_fundamentals_stay_current_between_filings():
     Each quarter was stamped to one month only, so two months in every three
     had no fundamentals at all and the model saw them as fabricated zeros.
     """
-    out = compute_fundamental_features(_two_quarter_filer())
+    out = compute_fundamental_features(_two_quarter_filer(), _caps())
     q1 = out[out["ym"].isin(["2020-05", "2020-06", "2020-07"])]
     assert len(q1) == 3
     assert q1["bm"].nunique() == 1                 # the same filing, repeated
@@ -240,14 +248,14 @@ def test_fundamentals_stay_current_between_filings():
 
 
 def test_next_filing_supersedes_the_carried_one():
-    out = compute_fundamental_features(_two_quarter_filer()).set_index("ym")
+    out = compute_fundamental_features(_two_quarter_filer(), _caps()).set_index("ym")
     assert out.loc["2020-07", "bm"] == pytest.approx(200.0 / 1000.0)   # Q1
     assert out.loc["2020-08", "bm"] == pytest.approx(210.0 / 1000.0)   # Q2
 
 
 def test_a_filer_that_stops_does_not_carry_forever():
     """Stale figures must expire, or a delisted name keeps reporting."""
-    out = compute_fundamental_features(_two_quarter_filer())
+    out = compute_fundamental_features(_two_quarter_filer(), _caps())
     assert out["ym"].max() == "2020-10"            # Q2 published 08, carried 3
 
 
@@ -261,7 +269,6 @@ def _one_filer(net_income, eps=None):
             "balance": {"TotalAssets": [500.0] * n,
                         "TotalEquityGrossMinorityInterest": [200.0] * n},
             "cashflow": {},
-            "market_cap": 1000.0,
         }
     }
 
@@ -274,7 +281,7 @@ def _by_filing(out):
 def test_ttm_is_nan_until_four_quarters_are_known():
     """A single quarter is not a trailing-twelve-month figure. It made ep
     about 4x too small for the first three filings."""
-    out = _by_filing(compute_fundamental_features(_one_filer([100.0] * 5)))
+    out = _by_filing(compute_fundamental_features(_one_filer([100.0] * 5), _caps()))
     for ym in ["2024-05", "2024-08", "2024-11"]:
         assert np.isnan(out.loc[ym, "ep"])
     assert out.loc["2025-02", "ep"] == pytest.approx(400.0 / 1000.0)
@@ -283,30 +290,30 @@ def test_ttm_is_nan_until_four_quarters_are_known():
 
 def test_ttm_is_nan_when_a_quarter_in_the_window_is_missing():
     out = _by_filing(compute_fundamental_features(
-        _one_filer([100.0, 100.0, np.nan, 100.0, 100.0])))
+        _one_filer([100.0, 100.0, np.nan, 100.0, 100.0]), _caps()))
     assert np.isnan(out.loc["2025-02", "ep"])
     assert np.isnan(out.loc["2025-05", "ep"])
 
 
 def test_ttm_counts_a_zero_quarter():
     out = _by_filing(compute_fundamental_features(
-        _one_filer([100.0, 0.0, 100.0, 100.0, 100.0])))
+        _one_filer([100.0, 0.0, 100.0, 100.0, 100.0]), _caps()))
     assert out.loc["2025-02", "ep"] == pytest.approx(300.0 / 1000.0)
 
 
 def test_eps_growth_from_a_loss_is_positive():
     """EPS -1 -> +1 is an improvement, not a -200% fall."""
     out = _by_filing(compute_fundamental_features(
-        _one_filer([1.0] * 5, eps=[-1.0, 0.5, 0.5, 0.5, 1.0])))
+        _one_filer([1.0] * 5, eps=[-1.0, 0.5, 0.5, 0.5, 1.0]), _caps()))
     assert out.loc["2025-05", "earn_growth_yoy"] == pytest.approx(2.0)
 
 
 def test_eps_growth_to_zero_and_from_zero():
     out = _by_filing(compute_fundamental_features(
-        _one_filer([1.0] * 5, eps=[1.0, 0.5, 0.5, 0.5, 0.0])))
+        _one_filer([1.0] * 5, eps=[1.0, 0.5, 0.5, 0.5, 0.0]), _caps()))
     assert out.loc["2025-05", "earn_growth_yoy"] == pytest.approx(-1.0)
     out = _by_filing(compute_fundamental_features(
-        _one_filer([1.0] * 5, eps=[0.0, 0.5, 0.5, 0.5, 1.0])))
+        _one_filer([1.0] * 5, eps=[0.0, 0.5, 0.5, 0.5, 1.0]), _caps()))
     assert "earn_growth_yoy" not in out.columns or np.isnan(
         out.loc["2025-05", "earn_growth_yoy"])
 
@@ -314,7 +321,7 @@ def test_eps_growth_to_zero_and_from_zero():
 def _daily_prices(end):
     dates = pd.bdate_range("2023-01-02", end)
     price = np.linspace(100.0, 150.0, len(dates))
-    frame = pd.DataFrame({"Close": price, "Volume": 1e6}, index=dates)
+    frame = pd.DataFrame({"Close": price, "Unadj Close": price, "Volume": 1e6}, index=dates)
     market = pd.Series(np.linspace(400.0, 450.0, len(dates)), index=dates)
     return pd.concat({"AAA": frame}, axis=1), market
 
@@ -323,14 +330,14 @@ def test_price_features_drop_the_month_in_progress():
     """A half-finished month gives a partial ret_1. The assembler uses it as
     y_raw of the previous month, so that month would train on a part-month."""
     prices, market = _daily_prices("2024-03-15")
-    out = compute_price_features(prices, market, {"AAA": 1e6})
+    out = compute_price_features(prices, market, {"AAA": _constant_shares(1e6)})
     assert "2024-03" not in set(out["ym"])
     assert out["ym"].max() == "2024-02"
 
 
 def test_price_features_keep_a_month_that_ends_on_its_last_business_day():
     prices, market = _daily_prices("2024-02-29")
-    out = compute_price_features(prices, market, {"AAA": 1e6})
+    out = compute_price_features(prices, market, {"AAA": _constant_shares(1e6)})
     assert out["ym"].max() == "2024-02"
 
 
@@ -344,8 +351,8 @@ def _peer_frame():
 
 
 def test_leader_ret_when_a_sector_has_no_market_cap():
-    """idxmax raises on an all-NaN group under pandas 3 (yfinance often has
-    no sharesOutstanding)."""
+    """idxmax raises on an all-NaN group under pandas 3 (a ticker can have
+    no share history)."""
     sectors = {"A": "Tech", "B": "Tech", "C": "Fin", "D": "Fin"}
     out = compute_peer_features(_peer_frame(), sectors).set_index("ticker")
     assert out.loc["A", "leader_ret"] == pytest.approx(0.20)
@@ -369,13 +376,13 @@ def _oi_filer(op_income):
 def test_oi_growth_from_a_loss_is_positive():
     """Operating income -10 -> +10 is an improvement, not a -200% fall."""
     out = _by_filing(compute_fundamental_features(
-        _oi_filer([-10.0, 5.0, 5.0, 5.0, 10.0])))
+        _oi_filer([-10.0, 5.0, 5.0, 5.0, 10.0]), _caps()))
     assert out.loc["2025-05", "oi_growth_yoy"] == pytest.approx(2.0)
 
 
 def test_oi_growth_from_zero_is_nan():
     out = _by_filing(compute_fundamental_features(
-        _oi_filer([0.0, 5.0, 5.0, 5.0, 10.0])))
+        _oi_filer([0.0, 5.0, 5.0, 5.0, 10.0]), _caps()))
     assert "oi_growth_yoy" not in out.columns or np.isnan(
         out.loc["2025-05", "oi_growth_yoy"])
 
@@ -402,3 +409,97 @@ def test_mom_of_mom_is_the_change_in_6_month_momentum():
 
     later = out.xs("2024-03", level="ym")
     assert not np.allclose(later["mom_of_mom"], later["mom_accel"])
+
+
+def _share_history(*pairs):
+    return pd.Series([float(v) for _, v in pairs],
+                     index=pd.DatetimeIndex([d for d, _ in pairs]))
+
+
+def _by_month(prices, market, shares, dividends=None):
+    return compute_price_features(
+        prices, market, {"AAA": shares}, dividends).set_index("ym")
+
+
+def test_me_uses_only_the_share_count_public_in_that_month():
+    """The count changes from 100 to 150 on 2023-04-03. If March reads one month
+    of future data, it gets 150 and this test fails."""
+    prices, market = _daily_prices("2023-06-30")
+    out = _by_month(prices, market,
+                    _share_history(("2023-02-10", 100), ("2023-04-03", 150)))
+    unadj = prices["AAA"]["Unadj Close"]
+
+    assert np.isnan(out.loc["2023-01", "me"])      # no count is public yet
+    assert np.isnan(out.loc["2023-01", "log_me"])
+    assert np.isnan(out.loc["2023-01", "turnover"])
+    for ym, count in [("2023-02", 100), ("2023-03", 100), ("2023-04", 150),
+                      ("2023-06", 150)]:
+        me = unadj[ym].iloc[-1] * count
+        assert out.loc[ym, "me"] == pytest.approx(me)
+        assert out.loc[ym, "log_me"] == pytest.approx(np.log(me))
+        assert out.loc[ym, "turnover"] == pytest.approx(1e6 / count)
+
+
+def test_me_ignores_a_count_after_the_last_trading_day_of_the_month():
+    """2023-04-28 is the last trading day of April. 04-30 is a Sunday."""
+    prices, market = _daily_prices("2023-05-31")
+    out = _by_month(prices, market,
+                    _share_history(("2023-04-28", 100), ("2023-04-30", 150)))
+    close = prices["AAA"]["Unadj Close"]
+    assert out.loc["2023-04", "me"] == pytest.approx(close["2023-04-28"] * 100)
+    assert out.loc["2023-05", "me"] == pytest.approx(close["2023-05-31"] * 150)
+
+
+def test_me_is_nan_without_a_share_history():
+    prices, market = _daily_prices("2023-06-30")
+    out = compute_price_features(prices, market, {})
+    assert out[["me", "log_me", "turnover"]].isna().all().all()
+
+
+def test_later_dividends_do_not_change_size_or_dividend_yield():
+    """A dividend paid after month m lowers the adjusted Close of month m.
+    Size, price level and yield must not move. Returns must use Close."""
+    prices, market = _daily_prices("2023-06-30")
+    shares = _share_history(("2023-01-02", 100))
+    divs = {"AAA": _share_history(("2023-02-01", 2))}
+    before = _by_month(prices, market, shares, divs)
+
+    adjusted = prices.copy()
+    factor = np.where(prices.index < "2023-05-15", 0.9, 1.0)
+    adjusted[("AAA", "Close")] = prices[("AAA", "Close")] * factor
+    after = _by_month(adjusted, market, shares, divs)
+
+    for col in ["me", "log_me", "prc_abs", "dp_ratio"]:
+        pd.testing.assert_series_equal(before[col], after[col])
+    monthly = adjusted["AAA"]["Close"].resample("ME").last()
+    assert after.loc["2023-05", "ret_1"] == pytest.approx(
+        monthly["2023-05-31"] / monthly["2023-04-30"] - 1)
+
+
+def test_value_ratios_use_the_market_cap_of_the_same_month():
+    """The Q1 filing is public in 05, 06 and 07. The market cap changes each
+    month, so bm must change too. The cap of 07 must not reach 06."""
+    caps = pd.DataFrame({
+        "ticker": "AAA",
+        "ym": ["2020-05", "2020-06", "2020-07"],
+        "me": [1000.0, 2000.0, 4000.0],
+    })
+    out = compute_fundamental_features(_two_quarter_filer(), caps).set_index("ym")
+    assert out.loc["2020-05", "bm"] == pytest.approx(200.0 / 1000.0)
+    assert out.loc["2020-06", "bm"] == pytest.approx(200.0 / 2000.0)
+    assert out.loc["2020-07", "bm"] == pytest.approx(200.0 / 4000.0)
+    assert np.isnan(out.loc["2020-08", "bm"])      # no market cap for 08
+    assert out.loc["2020-08", "roe_q"] == pytest.approx(11.0 / 210.0)
+    assert "me" not in out.columns                 # the merge has its own me
+
+
+def test_all_value_ratios_divide_by_me():
+    data = _one_filer([10.0] * 5)
+    data["AAA"]["income"]["TotalRevenue"] = [100.0] * 5
+    data["AAA"]["cashflow"]["OperatingCashFlow"] = [15.0] * 5
+    out = _by_filing(compute_fundamental_features(data, _caps(500.0)))
+    row = out.loc["2025-02"]
+    assert row["bm"] == pytest.approx(200.0 / 500.0)
+    assert row["ep"] == pytest.approx(40.0 / 500.0)
+    assert row["cfp"] == pytest.approx(60.0 / 500.0)
+    assert row["sp"] == pytest.approx(400.0 / 500.0)
