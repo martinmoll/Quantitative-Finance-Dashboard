@@ -183,7 +183,8 @@ def assemble_month(
         merged["ret_excess"] = np.nan
     merged["ret_adj"] = merged["ret_excess"]
 
-    merged["in_sp500"] = 1
+    # append_to_dataset sets the real value from the join months.
+    merged["in_sp500"] = np.nan
     for col in ["exchcd", "siccd"]:
         if col not in merged.columns:
             merged[col] = 0
@@ -191,7 +192,20 @@ def assemble_month(
     return merged
 
 
-def append_to_dataset(new_data: pd.DataFrame, region: str = "US") -> pd.DataFrame:
+def _sp500_flag(df: pd.DataFrame, join_months: dict[str, str] | None) -> pd.Series:
+    """1.0 from the join month, 0.0 before it, NaN when the join month is unknown.
+
+    The join month counts, because the pick is made at the end of the month.
+    """
+    joined = df["ticker"].map(join_months or {})
+    return (df["ym"] >= joined.fillna("")).astype(float).where(joined.notna())
+
+
+def append_to_dataset(
+    new_data: pd.DataFrame,
+    region: str = "US",
+    join_months: dict[str, str] | None = None,
+) -> pd.DataFrame:
     parquet_path, csv_path = dataset_paths(region)
 
     if parquet_path.exists():
@@ -210,6 +224,11 @@ def append_to_dataset(new_data: pd.DataFrame, region: str = "US") -> pd.DataFram
 
     combined = combined.drop_duplicates(subset=["ym", "permno"], keep="first")
     combined = combined.sort_values(["ym", "permno"]).reset_index(drop=True)
+
+    # Set all months: the old months in the file can hold a wrong 1. A stored 0
+    # is always from a join month, so keep it when the stock is no longer in the list.
+    flag = _sp500_flag(combined, join_months)
+    combined["in_sp500"] = flag.mask(flag.isna() & (combined["in_sp500"] == 0), 0.0)
 
     _backfill_forward_returns(combined)
 

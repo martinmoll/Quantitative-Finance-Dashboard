@@ -29,7 +29,7 @@ def run_pipeline(
     progress_callback=None,
 ) -> PipelineResult:
     from pipeline.config import region_config
-    from pipeline.universe import get_tickers
+    from pipeline.universe import get_tickers, get_sp500_join_months
     from pipeline.fetchers.prices import fetch_prices
     from pipeline.fetchers.fundamentals import fetch_fundamentals
     from pipeline.fetchers.factors import fetch_factors
@@ -53,6 +53,7 @@ def run_pipeline(
         _report("universe", f"Fetching {universe} tickers...")
         tickers = get_tickers(universe)
         _report("universe", f"Got {len(tickers)} tickers")
+        join_months = get_sp500_join_months() if region == "US" else None
 
         _report("prices", "Downloading daily prices...")
         prices = fetch_prices(
@@ -155,7 +156,7 @@ def run_pipeline(
         )
 
         _report("assembly", "Appending to dataset...")
-        final = append_to_dataset(assembled, region=region)
+        final = append_to_dataset(assembled, region=region, join_months=join_months)
 
         months_added = sorted(assembled["ym"].unique())
         return PipelineResult(

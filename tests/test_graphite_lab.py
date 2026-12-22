@@ -93,3 +93,34 @@ def test_rules_rail_shows_the_new_run_after_run_backtest(tmp_path, monkeypatch):
     rail = next(m.value for m in at.markdown if "RULES IN FORCE" in m.value)
     assert "NO RUN" not in rail
     assert "Ridge" in rail
+
+
+@pytest.mark.parametrize("in_sp500", [None, 1], ids=["no-column", "all-ones"])
+def test_dataset_without_join_dates_shows_a_warning(in_sp500):
+    df = _df()
+    if in_sp500 is not None:
+        df["in_sp500"] = in_sp500
+    at = _page(df)
+
+    assert not at.exception, at.exception
+    assert [w.value for w in at.warning if "no index join dates" in w.value]
+
+
+def test_unknown_join_dates_show_the_number_of_stocks():
+    df = _df()
+    df["in_sp500"] = df["permno"].map({1: 1.0, 2: np.nan, 3: np.nan})
+    at = _page(df)
+
+    assert not at.exception, at.exception
+    assert len(at.warning) == 1
+    assert "2 of 3 stocks" in at.warning[0].value
+
+
+def test_known_join_dates_show_no_warning():
+    df = _df()
+    df["in_sp500"] = 1.0
+    df.loc[(df["permno"] == 3) & (df["ym"] < "2015-01"), "in_sp500"] = 0.0
+    at = _page(df)
+
+    assert not at.exception, at.exception
+    assert len(at.warning) == 0

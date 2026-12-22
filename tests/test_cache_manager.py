@@ -44,3 +44,10 @@ def test_prediction_key_includes_oos_start_and_window():
     k_win36 = cache.prediction_key(**base, oos_start="2015-01", rolling_window=36)
     assert k_2015 != k_2021    # different OOS start -> different key
     assert k_2015 != k_win36   # different rolling window -> different key
+
+
+def test_fingerprint_changes_when_index_join_dates_are_added():
+    """The rebuild keeps the same rows, but the backtest result changes."""
+    old = pd.DataFrame({"permno": [1, 2], "ym": ["2020-01"] * 2, "in_sp500": [1, 1]})
+    new = old.assign(in_sp500=[1, 0])
+    assert cache.dataset_fingerprint(old) != cache.dataset_fingerprint(new)

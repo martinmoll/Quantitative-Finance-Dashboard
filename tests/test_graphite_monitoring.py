@@ -84,6 +84,49 @@ def test_view_config_selectbox_is_in_the_page_body():
     assert not at.exception, at.exception
 
 
+def test_drift_ignores_rows_before_the_index_join():
+    """The model never sees a stock before it joined the index. Extreme values
+    in those rows, in the baseline or the last month, are not drift."""
+    df, result, predictions, params = _state()
+    df["in_sp500"] = 1.0
+    not_member = ((df["permno"] <= 15) & (df["ym"] < "2018-01")) | (
+        (df["permno"] > 20) & (df["ym"] == MONTHS[-1]))
+    df.loc[not_member, "in_sp500"] = 0.0
+    # Members have the values -1 and 1 only, half each, so they show no drift.
+    df["f1"] = df["f2"] = np.where(df["permno"] % 2 == 0, 1.0, -1.0)
+    df.loc[not_member, ["f1", "f2"]] = -50.0
+    df.loc[not_member & (df["ym"] == MONTHS[-1]), ["f1", "f2"]] = 50.0
+    at = AppTest.from_file(PAGE, default_timeout=120)
+    at.session_state["df"] = df
+    at.session_state["backtest_result"] = result
+    at.session_state["backtest_predictions"] = predictions
+    at.session_state["backtest_params"] = params
+    at.run()
+
+    assert not at.exception, at.exception
+    assert "drift KS 0.00" in _hero(at)
+    assert at.dataframe[0].value["D"].max() < 0.1
+
+
+def test_data_freshness_check_ignores_rows_before_the_index_join():
+    """Empty rows before the join must not hide that the members' data is
+    missing in the last month."""
+    df, result, predictions, params = _state()
+    df["in_sp500"] = 1.0
+    not_member = (df["permno"] > 10) & (df["ym"] < MONTHS[-1])
+    df.loc[not_member, "in_sp500"] = 0.0
+    df.loc[not_member | ((df["permno"] % 5 < 3) & (df["ym"] == MONTHS[-1])), ["f1", "f2"]] = 0.0
+    at = AppTest.from_file(PAGE, default_timeout=120)
+    at.session_state["df"] = df
+    at.session_state["backtest_result"] = result
+    at.session_state["backtest_predictions"] = predictions
+    at.session_state["backtest_params"] = params
+    at.run()
+
+    assert not at.exception, at.exception
+    assert "flagged features are stale this month" in _output(at)
+
+
 def _healthy_page(result_update, ff5=None, params_update=None):
     """Every alert green unless ``result_update`` or ``ff5`` makes one red."""
     df, result, predictions, params = _state()

@@ -25,6 +25,18 @@ class BacktestResult:
     tuned_params: dict[str, dict] = field(default_factory=dict)
 
 
+def index_members(panel: pd.DataFrame) -> pd.DataFrame:
+    """Drop the rows of a stock before it joined the index (in_sp500 == 0).
+
+    The panel holds today's index members for all past months. A stock that
+    joined in 2026 was not a possible pick in 2020, and its later success is
+    the reason it is in the list. Rows with an unknown join date (NaN) stay.
+    """
+    if "in_sp500" not in panel.columns:
+        return panel
+    return panel[panel["in_sp500"] != 0]
+
+
 def run_walk_forward(
     data: pd.DataFrame,
     model,
@@ -36,6 +48,8 @@ def run_walk_forward(
     auto_tune: bool = False,
     progress_callback=None,
 ) -> BacktestResult:
+    # Training and predictions both use index members only.
+    data = index_members(data)
     all_months = sorted(data["ym"].unique())
     oos_months = [m for m in all_months if m >= oos_start]
     retrain_schedule = set(oos_months[::retrain_freq])

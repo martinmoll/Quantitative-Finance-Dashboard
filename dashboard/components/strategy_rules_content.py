@@ -109,6 +109,25 @@ RULES = [
     },
     # --- Universe filters ---
     {
+        "title": "Index membership",
+        "stage": "Universe filters",
+        "rule": "Remove the months of a stock before it joined the index (`in_sp500` = 0). "
+                "This applies to training and to predictions. "
+                "A stock with an unknown join date is kept in all months.",
+        "default": "Always on",
+        "control": "None on page 3.",
+        "why": "The panel holds today's index members for all past months. A stock that joined later "
+               "was not a possible pick, and its high return is often the reason that it joined.",
+        "effect": f"{LIVE.capitalize()} (S&P 500, HGB, score_weight, K=10, no caps, retrain every 6 months, "
+                  "rolling 60 months, OOS 2016-07 to 2026-10): Sharpe 1.26 → 0.70, "
+                  "return 60.5% → 28.8% a year, max drawdown −45.6% → −36.8%. "
+                  "The market Sharpe in the same months is 0.95.",
+        "limits": "Companies that left the index are still missing, so a survivorship bias remains. "
+                  "A dataset built before this rule has no join dates, and the rule removes nothing. "
+                  "The other live dataset results on this page were measured before this rule.",
+        "code": "core.backtest.index_members",
+    },
+    {
         "title": "Idiosyncratic-volatility cap",
         "stage": "Universe filters",
         "rule": "Remove names with `ivol_xs` above the cap before selection. "
@@ -273,7 +292,7 @@ CHECKS = [
     },
     {
         "title": "Survivorship premium",
-        "what": "The return of holding every name in the panel, against the market. "
+        "what": "The return of holding every index member in the panel, against the market. "
                 "It is a floor on the survivorship bias, not an exact value.",
         "code": "core.diagnostics.survivorship_premium",
     },
