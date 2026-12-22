@@ -4,6 +4,7 @@
 import streamlit as st
 import pandas as pd
 import numpy as np
+from core.backtest import index_members
 from core.diagnostics import (
     feature_drift, recent_training_window, latest_month_staleness,
     alpha_decay, signal_staleness, compute_ic_stats,
@@ -78,18 +79,20 @@ available_features = [f for f in features if f in df.columns]
 # Drift baseline = the model's most recent training window (what it actually
 # learned from), not the earliest pre-OOS history. Otherwise a rolling model is
 # compared against data far older than anything it trained on, overstating drift.
+# The model never sees a stock before it joined the index, so drift does not either.
+member_df = index_members(df)
 _oos_start = params.get("oos_start")
 _baseline_months = (
     recent_training_window(
-        df["ym"].unique(), _oos_start, params.get("retrain_freq", 12),
+        member_df["ym"].unique(), _oos_start, params.get("retrain_freq", 12),
         params.get("window_type", "expanding"), params.get("rolling_window"),
         months[-1],
     )
     if _oos_start is not None and months else None
 )
 drift_train_data = (
-    df[df["ym"].isin(_baseline_months)] if _baseline_months
-    else (df[df["ym"] < months[0]] if months else df.iloc[0:0])
+    member_df[member_df["ym"].isin(_baseline_months)] if _baseline_months
+    else (member_df[member_df["ym"] < months[0]] if months else member_df.iloc[0:0])
 )
 
 ic = result["ic"]
@@ -110,7 +113,7 @@ ks_results = None
 if len(months) >= 2 and available_features:
     last_month = months[-1]
     train_data = drift_train_data
-    current_data = df[df["ym"] == last_month]
+    current_data = member_df[member_df["ym"] == last_month]
     drift = feature_drift(train_data, current_data, available_features)
     if not drift.empty:
         ks_results = drift
@@ -271,7 +274,7 @@ with tab_drift:
         # Real drift vs stale data: are the flagged features un-refreshed this month?
         if _baseline_months:
             flagged = ks_results.loc[ks_results["flag"], "feature"].tolist()
-            stale = latest_month_staleness(df, _baseline_months, last_month, flagged)
+            stale = latest_month_staleness(member_df, _baseline_months, last_month, flagged)
             if stale["n_features"] > 0 and stale["n_newly_stale"] > 0:
                 frac = stale["fraction"]
                 tail = (
@@ -301,7 +304,7 @@ with tab_drift:
             ks_over_time = {}
             sample_months = months[::max(1, len(months) // 12)]
             for m in sample_months:
-                month_data = df[df["ym"] == m]
+                month_data = member_df[member_df["ym"] == m]
                 ks_m = feature_drift(train_data, month_data, available_features)
                 if not ks_m.empty:
                     ks_over_time[m] = ks_m.set_index("feature")["D"]

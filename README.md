@@ -117,7 +117,7 @@ python -m pytest tests/
 
 ## Limitations
 
-- **Survivorship bias:** The universe is current S&P 500 constituents, not point-in-time membership. This overstates performance for strategies that would have held delisted stocks.
+- **Survivorship bias:** The universe is current S&P 500 constituents. Each stock counts only from the month it joined the index, but companies that left the index are missing. This overstates performance for strategies that would have held delisted stocks.
 - **Flat transaction costs:** The cost model uses fixed bps per trade rather than market-impact-aware sizing (e.g., Almgren-Chriss). Capacity analysis is not yet implemented.
 - **No short-selling constraints:** The long-short mode assumes unlimited borrow availability at zero cost.
 - **Single asset class:** Equities only; no cross-asset signals or hedging.

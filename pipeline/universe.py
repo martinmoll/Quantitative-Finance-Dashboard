@@ -68,22 +68,42 @@ def _read_wiki(url: str) -> list[pd.DataFrame]:
     return pd.read_html(io.StringIO(html))
 
 
-def _get_sp500(use_cache: bool) -> list[str]:
+def _load_sp500(use_cache: bool) -> pd.DataFrame:
+    """Today's S&P 500 members: ticker and date_added, sorted by ticker."""
     cache_path = _CACHE_DIR / "sp500_tickers.csv"
     if use_cache and cache_path.exists():
         df = pd.read_csv(cache_path)
-        return df["ticker"].tolist()
+        # An old cache file has no dates. Download the table again.
+        if "date_added" in df.columns:
+            return df
 
     tables = _read_wiki(
         "https://en.wikipedia.org/wiki/List_of_S%26P_500_companies"
     )
-    df = tables[0]
-    tickers = df["Symbol"].str.replace(".", "-", regex=False).tolist()
-    tickers = sorted(set(tickers))
+    df = pd.DataFrame({
+        "ticker": tables[0]["Symbol"].str.replace(".", "-", regex=False),
+        "date_added": tables[0]["Date added"],
+    })
+    df = df.drop_duplicates("ticker").sort_values("ticker", ignore_index=True)
 
     cache_path.parent.mkdir(parents=True, exist_ok=True)
-    pd.DataFrame({"ticker": tickers}).to_csv(cache_path, index=False)
-    return tickers
+    df.to_csv(cache_path, index=False)
+    return df
+
+
+def _get_sp500(use_cache: bool) -> list[str]:
+    return _load_sp500(use_cache)["ticker"].tolist()
+
+
+def get_sp500_join_months() -> dict[str, str]:
+    """Month ("YYYY-MM") when each S&P 500 member joined the index.
+
+    A ticker with a date that does not parse is not in the result.
+    """
+    df = _load_sp500(use_cache=True)
+    dates = pd.to_datetime(df["date_added"], format="%Y-%m-%d", errors="coerce")
+    months = dates.dt.strftime("%Y-%m")
+    return dict(zip(df["ticker"][dates.notna()], months[dates.notna()]))
 
 
 def _get_ose(use_cache: bool) -> list[str]:

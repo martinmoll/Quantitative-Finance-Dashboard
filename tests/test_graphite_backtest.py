@@ -67,3 +67,24 @@ def test_page_shows_the_rules_rail():
     assert not at.exception, at.exception
     rail = next(m.value for m in at.markdown if "RULES IN FORCE" in m.value)
     assert "HGB" in rail
+
+
+def test_survivorship_banner_counts_index_members_only():
+    """Stock 3 joined in the last year. Its earlier 10% months are not a return
+    of the universe, and it is not in the number of names at the start."""
+    df = pd.DataFrame([(p, m) for m in MONTHS for p in (1, 2, 3)], columns=["permno", "ym"])
+    before = (df["permno"] == 3) & (df["ym"] < "2019-01")
+    df["in_sp500"] = np.where(before, 0.0, 1.0)
+    df["y_raw"] = np.where(before, 0.10, 0.02)
+    df["spy_ret"] = 0.01
+    at = AppTest.from_file(PAGE, default_timeout=120)
+    at.session_state["df"] = df
+    at.session_state["backtest_result"] = _result()
+    at.session_state["backtest_params"] = {"model_name": "HGB", "K": 10}
+    at.session_state["pinned_configs"] = []
+    at.run()
+
+    assert not at.exception, at.exception
+    banner = next(m.value for m in at.markdown if "Survivorship bias:" in m.value)
+    assert "+12.0% per year" in banner
+    assert "2 names at the start, 3 at the end" in banner

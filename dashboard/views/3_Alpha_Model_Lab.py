@@ -119,6 +119,19 @@ with main_col:
     # --- Walk-Forward Configuration ---
     with st.container(key="gr-panel-walk-forward"):
         _section("Walk-Forward Configuration")
+        # Datasets built before the index join dates existed have 1 in every row.
+        if "in_sp500" not in df.columns or (df["in_sp500"] == 1).all():
+            st.warning(
+                "This dataset has no index join dates. The backtest can pick stocks "
+                "before they joined the index, so the result is too good. Rebuild the "
+                "dataset on the Data Pipeline page."
+            )
+        elif df["in_sp500"].isna().any():
+            n_unknown = df.loc[df["in_sp500"].isna(), "permno"].nunique()
+            st.warning(
+                f"{n_unknown} of {df['permno'].nunique()} stocks have an unknown index "
+                "join date. The backtest keeps them in all months."
+            )
         wf_col1, wf_col2, wf_col3, wf_col4 = st.columns(4)
 
         all_months = sorted(df["ym"].unique())

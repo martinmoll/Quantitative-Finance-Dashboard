@@ -580,7 +580,7 @@ def survivorship_premium(
 ) -> dict:
     """Return earned by simply holding every name in the panel, vs the market.
 
-    The universe is *today's* index constituents projected backwards, so the
+    The universe is *today's* index constituents, so the
     panel never contains the companies that were dropped, acquired or went
     bankrupt. Holding all of them earns a return no investor could have earned
     at the time, because the losers were never on the list to pick from.

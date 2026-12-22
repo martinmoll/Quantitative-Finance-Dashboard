@@ -271,3 +271,45 @@ def test_auto_tune_mean_ic_skips_constant_fold(monkeypatch):
 
     best = _tune_hyperparams(Fake("noisy"), train, ["f"])
     assert best == {"kind": "good_once_flat"}
+
+
+# --- Point-in-time index membership -----------------------------------------
+# The panel holds today's S&P 500 members for all past months. A row with
+# in_sp500 == 0 is a month before the stock joined the index: nobody could pick
+# it from the index then, so it must not train the model or be predicted.
+
+
+def test_walk_forward_uses_no_stock_before_it_joined_the_index(sample_panel, monkeypatch):
+    import core.backtest as bt
+
+    panel = sample_panel.copy()
+    late = panel["permno"].unique()[0]
+    unknown = panel["permno"].unique()[1]
+    months = sorted(panel["ym"].unique())
+    oos, join = months[-12], months[-6]
+    panel["in_sp500"] = 1.0
+    panel.loc[(panel["permno"] == late) & (panel["ym"] < join), "in_sp500"] = 0.0
+    panel.loc[panel["permno"] == unknown, "in_sp500"] = np.nan
+
+    trained = []
+    real_fit = bt._clone_and_fit
+
+    def spy(model, train, cols):
+        trained.append(train)
+        return real_fit(model, train, cols)
+
+    monkeypatch.setattr(bt, "_clone_and_fit", spy)
+    from core.models import get_model
+    features = [c for c in panel.columns if c.endswith("_xs") and c != "y_xs"]
+    result = run_walk_forward(
+        data=panel, model=get_model("Ridge", {"alpha": 1.0}), feature_cols=features,
+        oos_start=oos, retrain_freq=3,
+    )
+
+    assert len(trained) == 4
+    for train in trained:
+        assert (train["ym"][train["permno"] == late] >= join).all()
+        assert unknown in set(train["permno"])  # unknown join date: kept
+    held = {m for m, p in result.predictions.items() if late in set(p["permno"])}
+    assert held == {m for m in months if m >= join}
+    assert all(unknown in set(p["permno"]) for p in result.predictions.values())
