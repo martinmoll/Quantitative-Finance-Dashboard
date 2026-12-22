@@ -266,7 +266,7 @@ with main_col:
         if _surv:
             _banner(
                 "warning",
-                f"<b>Survivorship bias: +{_surv['gap_ann']:.1%} per year.</b> "
+                f"<b>Survivorship bias: {_surv['gap_ann']:+.1%} per year.</b> "
                 f"Holding <i>every</i> index member in this dataset returned "
                 f"{_surv['panel_ann']:.1%}/yr against a benchmark of "
                 f"{_surv['bench_ann']:.1%}/yr, before any model. "
