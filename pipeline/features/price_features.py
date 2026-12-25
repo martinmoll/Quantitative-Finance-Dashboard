@@ -173,7 +173,9 @@ def _add_technicals(row: dict, close: pd.Series, volume: pd.Series, me_date):
     signal = macd_line.ewm(span=9, adjust=False).mean()
     macd_hist = macd_line - signal
     if len(macd_hist.dropna()) > 0:
-        row["macd_hist"] = macd_hist.iloc[-1]
+        # As a share of the price: a level in price units changes with later
+        # splits and dividends.
+        row["macd_hist"] = macd_hist.iloc[-1] / c.iloc[-1]
 
     sma20 = c.rolling(20).mean()
     std20 = c.rolling(20).std()

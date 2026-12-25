@@ -335,6 +335,21 @@ def test_price_features_drop_the_month_in_progress():
     assert out["ym"].max() == "2024-02"
 
 
+def test_technicals_do_not_change_when_a_later_split_rescales_the_price():
+    """Yahoo divides all old prices by a later split or dividend. A technical
+    feature in price units would show the model that this event comes."""
+    names = ["rsi_14", "macd_hist", "bb_position", "prc_ma6", "prc_ma12",
+             "prc_ma24", "roc_3", "roc_6"]
+    prices, market = _daily_prices("2025-06-30")
+    wave = 10 * np.sin(np.arange(len(prices)) / 15)
+    prices[("AAA", "Close")] += wave
+    before = compute_price_features(prices, market, {})[names]
+    prices[("AAA", "Close")] /= 20
+    after = compute_price_features(prices, market, {})[names]
+    assert before["macd_hist"].abs().max() > 0
+    pd.testing.assert_frame_equal(before, after)
+
+
 def test_price_features_keep_a_month_that_ends_on_its_last_business_day():
     prices, market = _daily_prices("2024-02-29")
     out = compute_price_features(prices, market, {"AAA": _constant_shares(1e6)})
